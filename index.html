@@ -130,6 +130,7 @@ header { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
 .confirm { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; }
 
 /* 結果画面 */
+.cond { font-size: 13px; color: var(--accent); margin-top: 2px; }
 .result-img { width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); display: block; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
@@ -418,6 +419,19 @@ footer a { color: var(--accent); }
           excludedHere ? el("button", { class: "btn small", onclick: () => { list.forEach((o) => prefs.excluded.delete(o.id)); persist(); renderSetup(); } }, "全員戻す") : null)),
       roster));
   }
+  // 結果に添える条件。初期状態から変えたものだけを「★6・★5 / 女性 / 異格を含む」のように並べる
+  function filterLabel(f) {
+    if (!f) return "";
+    const d = defaultPrefs(), parts = [];
+    const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+    if (!same(f.rarities, d.rarities)) parts.push([6, 5, 4, 3, 2, 1].filter((r) => f.rarities.includes(r)).map((r) => "★" + r).join("・"));
+    if (!same(f.profs, d.profs)) parts.push(PROFS.filter((p) => f.profs.includes(p)).join("・"));
+    if (!same(f.genders, d.genders)) parts.push(["F", "M", "X"].filter((g) => f.genders.includes(g)).map((g) => GENDER_LABEL[g]).join("・"));
+    if (f.alters !== d.alters) parts.push(f.alters ? "異格を含む" : "異格なし");
+    if (f.collabs !== d.collabs) parts.push(f.collabs ? "コラボを含む" : "コラボなし");
+    return parts.join(" / ");
+  }
+
   // 回答中に除外した人数（"!ID"）を除いた対象人数と回答数
   const isDropAns = (a) => typeof a === "string" && a.startsWith("!");
   const runPool = () => run.items.length - run.answers.filter(isDropAns).length;
@@ -429,7 +443,9 @@ footer a { color: var(--accent); }
 
   async function start() {
     const items = shuffle(pool().map((o) => o.id));
-    run = { items, topN: Math.min(prefs.topN, items.length), answers: [], done: false };
+    // 結果に表示するため、開始時の絞り込み条件を記録する（個別の除外は含めない）
+    const filters = { rarities: prefs.rarities.slice(), profs: prefs.profs.slice(), genders: prefs.genders.slice(), alters: prefs.alters, collabs: prefs.collabs };
+    run = { items, topN: Math.min(prefs.topN, items.length), answers: [], done: false, filters };
     persist();
     await waitForQuestion(run.answers);
     renderSort();
@@ -560,7 +576,8 @@ footer a { color: var(--accent); }
 
     app.replaceChildren(
       el("section", { class: "panel", "aria-label": "結果" },
-        el("div", {}, el("div", { class: "eyebrow" }, `${runPool()}人から選出 · ${runAnswered()}問回答`), el("h2", {}, `ベストオペレーター TOP${ranks.length}`)),
+        el("div", {}, el("div", { class: "eyebrow" }, `${runPool()}人から選出 · ${runAnswered()}問回答`), el("h2", {}, `ベストオペレーター TOP${ranks.length}`),
+          filterLabel(run.filters) ? el("div", { class: "cond" }, "条件：" + filterLabel(run.filters)) : null),
         img,
         el("div", { class: "actions" },
           saveBtn,
@@ -613,6 +630,19 @@ footer a { color: var(--accent); }
     g.fillText(`OPERATOR PREFERENCE SORT · ${runPool()} OPERATORS · ${runAnswered()} ANSWERS`, 40, 44);
     g.fillStyle = "#e9ecef"; g.font = `700 34px ${JP}`;
     g.fillText(`ベストオペレーター TOP${ranks.length}`, 40, 88);
+    // 絞り込み条件（初期状態から変えたものだけ）。見出しの右に収まればそこへ、収まらなければ見出しの下へ
+    const cond = filterLabel(run.filters);
+    if (cond) {
+      const titleW = g.measureText(`ベストオペレーター TOP${ranks.length}`).width;
+      g.fillStyle = "#f0b04a"; g.font = `700 18px ${JP}`;
+      const text = "条件：" + cond;
+      if (40 + titleW + 24 + g.measureText(text).width <= W - 40) g.fillText(text, 40 + titleW + 24, 86);
+      else {
+        let s = 16; g.font = `700 ${s}px ${JP}`;
+        while (g.measureText(text).width > W - 80 && s > 11) { s--; g.font = `700 ${s}px ${JP}`; }
+        g.fillText(text, 40, 114);
+      }
+    }
 
     const drawAv = (o, x, y, s) => {
       const col = o.i % DATA.cols, row = Math.floor(o.i / DATA.cols);
