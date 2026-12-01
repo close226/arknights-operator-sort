@@ -3,6 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="2〜4択で好きなオペレーターを選び続けて、ベストオペレーターTOP10のランキング画像を作る非公式ツール。">
+<link rel="canonical" href="https://close226.github.io/arknights-operator-sort/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="アークナイツオペレーターソート">
+<meta property="og:description" content="2〜4択で好きなオペレーターを選び続けて、ベストオペレーターTOP10のランキング画像を作る非公式ツール。">
+<meta property="og:url" content="https://close226.github.io/arknights-operator-sort/">
+<meta property="og:image" content="https://close226.github.io/arknights-operator-sort/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 :root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
 body { margin: 0; font-size: 14px; font-family: system-ui, sans-serif; }
@@ -112,7 +122,8 @@ header { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
 .card .name { display: block; font-weight: 700; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
 .card .cls { display: block; font-size: 11px; color: #aab2bd; }
 .card .key { position: absolute; top: 6px; left: 6px; font-family: var(--font-mono); font-size: 11px; background: rgba(0,0,0,.6); color: #fff; border-radius: 3px; padding: 0 6px; }
-.cardwrap { position: relative; min-width: 0; }
+.cardwrap { position: relative; min-width: 0; display: grid; }
+.cardwrap > .card { height: 100%; }
 .drop { position: absolute; top: 6px; right: 6px; z-index: 2; font-size: 11px; line-height: 1.6; color: #fff; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .35); border-radius: 3px; padding: 0 8px; }
 .drop:hover, .drop:focus-visible { background: #a3261c; border-color: #a3261c; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
@@ -154,7 +165,7 @@ footer a { color: var(--accent); }
   </main>
 
   <footer>
-    <div>非公式のファンメイドツールです。ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します。</div>
+    <div>非公式ツールです。ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します。</div>
     <div>不具合のご報告は X（<a href="https://x.com/close_226" target="_blank" rel="noopener">@close_226</a>）までお願いします。</div>
     <div id="data-date"></div>
   </footer>
@@ -165,7 +176,7 @@ footer a { color: var(--accent); }
   "use strict";
   const STORE_KEY = "ak-oshisort-v1";
   // Xの投稿文に付けるこのサービスのリンク。一般公開したら公開URLを入れる（空のあいだはリンクを付けない）
-  const SHARE_URL = "";
+  const SHARE_URL = "https://close226.github.io/arknights-operator-sort/";
   const PROFS = ["先鋒", "前衛", "重装", "狙撃", "術師", "医療", "補助", "特殊"];
   const RARITY_COLOR = { 6: "--r6", 5: "--r5", 4: "--r4", 3: "--r3", 2: "--r2", 1: "--r1" };
   // イラスト上（常に暗い地）に載せる★の色
@@ -643,7 +654,7 @@ footer a { color: var(--accent); }
     }
 
     g.fillStyle = "#6f7782"; g.font = `500 13px ${JP}`;
-    g.fillText("#アークナイツオペレーターソート ／ 非公式ファンメイド ／ ©Hypergryph ©Yostar", 40, H - 24);
+    g.fillText("#アークナイツオペレーターソート（非公式）　ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します", 40, H - 24);
     return c;
   }
 
