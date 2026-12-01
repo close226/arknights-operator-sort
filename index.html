@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; font-size: 14px; font-family: system-ui, sans-serif; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<title>アークナイツオペレーターソート</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+/* Layout: 端末の作戦記録画面のような一列構成。設定 → 選択 → 結果を同じ枠で切り替える */
+:root {
+  --bg: #eceef1;
+  --panel: #f8f9fa;
+  --line: #c9ced5;
+  --ink: #1b1f25;
+  --muted: #5a626d;
+  --accent: #b5690a;
+  --accent-ink: #ffffff;
+  --chip: #dfe3e8;
+  --r6: #c4650a; --r5: #a88400; --r4: #7d55c7; --r3: #2a78c2; --r2: #5f8a1c; --r1: #6b7078;
+  --font-display: "Barlow Condensed", "Zen Kaku Gothic New", sans-serif;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15181c; --panel: #1d2127; --line: #333943; --ink: #e9ecef; --muted: #98a1ad;
+    --accent: #f0b04a; --accent-ink: #1a1405; --chip: #262b32;
+    --r6: #ff9f40; --r5: #f2d24b; --r4: #c3a3ff; --r3: #6cb8ff; --r2: #b4d96c; --r1: #b9bec6;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15181c; --panel: #1d2127; --line: #333943; --ink: #e9ecef; --muted: #98a1ad;
+  --accent: #f0b04a; --accent-ink: #1a1405; --chip: #262b32;
+  --r6: #ff9f40; --r5: #f2d24b; --r4: #c3a3ff; --r3: #6cb8ff; --r2: #b4d96c; --r1: #b9bec6;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 24px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 6vw, 46px); line-height: 1.1; margin: 4px 0 8px; word-break: keep-all; letter-spacing: .01em; }
+h2 { font-size: 20px; margin: 0; text-wrap: balance; }
+.lead { color: var(--muted); margin: 0; max-width: 60ch; }
+header { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 16px; }
+.row { display: grid; grid-template-columns: 5.5em 1fr; gap: 10px; align-items: start; }
+.row > .label { font-size: 13px; color: var(--muted); padding-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: transparent; border-radius: 3px; padding: 4px 12px; font-size: 14px; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip .n { font-family: var(--font-mono); font-size: 11px; opacity: .7; margin-left: 4px; }
+
+.startbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; justify-content: space-between; border-top: 1px dashed var(--line); padding-top: 16px; }
+.stat { font-family: var(--font-mono); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stat b { font-family: var(--font-display); font-size: 26px; color: var(--ink); font-weight: 700; margin-right: 2px; }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: 8px 16px; border-radius: 4px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--ink); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; padding: 10px 26px; font-size: 16px; }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.notice { font-size: 13px; color: var(--muted); }
+.resume { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; border: 1px solid var(--accent); border-radius: 6px; padding: 12px 16px; }
+
+.roster-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
+.mini { position: relative; padding: 0; border: 0; background: none; aspect-ratio: 1; border-radius: 4px; overflow: hidden; }
+.mini .av { width: 100%; height: 100%; }
+.mini[aria-pressed="false"] .av { filter: grayscale(1); opacity: .25; }
+.mini[aria-pressed="false"]::after { content: "×"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: var(--ink); }
+.mini .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+
+.av { background-image: url("avatars.jpg"); background-repeat: no-repeat; background-color: #3a3f46; display: block; }
+
+/* 選択画面 */
+.progress { display: grid; gap: 6px; }
+.progress .track { height: 4px; background: var(--chip); border-radius: 2px; overflow: hidden; }
+.progress .fill { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+.progress .meta { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.q { font-family: var(--font-display); font-size: 28px; font-weight: 700; margin: 0; }
+.cards { display: grid; gap: 12px; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); }
+/* カード: 上にイラスト（昇進2、★3以下は昇進0の立ち絵）、下に半透明の名前帯。帯は少しイラストに重ね、透過した顔アイコンが帯から飛び出す */
+.card { position: relative; display: block; text-align: left; background: #1d2127; color: #f2f4f6; border: 1px solid var(--line); border-radius: 6px; padding: 0; overflow: hidden; transition: transform .12s, border-color .12s; }
+.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.card .art { display: block; position: relative; aspect-ratio: 1; overflow: hidden; background: #262a31; }
+.card .art img { width: 100%; height: 100%; object-fit: contain; display: block; transform: scale(1.8); transform-origin: 49% 36%; transition: transform .25s; }
+.card:hover .art img { transform: scale(1.86); }
+/* 画像作成時に人物の範囲に合わせて切り出し済みのもの（ほぼ全員）は拡大しない */
+.card .art img.fit { transform: none; transform-origin: 50% 0; }
+.card:hover .art img.fit { transform: scale(1.03); }
+.card .art .av.big { width: 100%; height: 100%; }
+.card .band { display: block; position: relative; min-height: 84px; margin-top: -30px; background: rgba(26, 30, 37, .62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border-top: 2px solid var(--rc-light); padding: 8px 10px 10px 46%; }
+.card .face { position: absolute; left: 6px; bottom: 0; width: 40%; aspect-ratio: 1; background-repeat: no-repeat; filter: drop-shadow(0 -2px 8px rgba(0, 0, 0, .6)); }
+.card .stars { display: block; font-size: 12px; letter-spacing: 1px; color: var(--rc-light); }
+.card .name { display: block; font-weight: 700; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.card .cls { display: block; font-size: 11px; color: #aab2bd; }
+.card .key { position: absolute; top: 6px; left: 6px; font-family: var(--font-mono); font-size: 11px; background: rgba(0,0,0,.6); color: #fff; border-radius: 3px; padding: 0 6px; }
+.cardwrap { position: relative; min-width: 0; }
+.drop { position: absolute; top: 6px; right: 6px; z-index: 2; font-size: 11px; line-height: 1.6; color: #fff; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .35); border-radius: 3px; padding: 0 8px; }
+.drop:hover, .drop:focus-visible { background: #a3261c; border-color: #a3261c; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.confirm { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; }
+
+/* 結果画面 */
+.result-img { width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); display: block; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.ranking li { display: grid; grid-template-columns: 2.4em 56px 1fr; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0; }
+.ranking .rk { font-family: var(--font-display); font-size: 26px; font-weight: 700; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.ranking li:first-child .rk { color: var(--accent); }
+.ranking .av { width: 56px; height: 56px; border-radius: 4px; }
+.ranking .nm { font-weight: 700; overflow-wrap: anywhere; }
+.ranking .sub { font-size: 12px; color: var(--muted); }
+
+footer { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 4px; }
+footer a { color: var(--accent); }
+
+@media (max-width: 640px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card .name { font-size: 15px; }
+  .row { grid-template-columns: 1fr; gap: 4px; }
+  .row > .label { padding-top: 0; }
+  .q { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Operator Preference Sort · JP server data</div>
+    <h1>アークナイツオペレーターソート</h1>
+    <p class="lead">表示される2〜4人の中から、いちばん好きなオペレーターを選び続けてください。最後に上位のランキングと、Xに貼れる画像ができます。</p>
+  </header>
+
+  <main id="app">
+    <p class="notice" id="loading">オペレーターデータを読み込んでいます…</p>
+  </main>
+
+  <footer>
+    <div>非公式のファンメイドツールです。ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します。</div>
+    <div>不具合のご報告は X（<a href="https://x.com/close_226" target="_blank" rel="noopener">@close_226</a>）までお願いします。</div>
+    <div id="data-date"></div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const STORE_KEY = "ak-oshisort-v1";
+  // Xの投稿文に付けるこのサービスのリンク。一般公開したら公開URLを入れる（空のあいだはリンクを付けない）
+  const SHARE_URL = "";
+  const PROFS = ["先鋒", "前衛", "重装", "狙撃", "術師", "医療", "補助", "特殊"];
+  const RARITY_COLOR = { 6: "--r6", 5: "--r5", 4: "--r4", 3: "--r3", 2: "--r2", 1: "--r1" };
+  // イラスト上（常に暗い地）に載せる★の色
+  const RARITY_LIGHT = { 6: "#ff9f40", 5: "#f2d24b", 4: "#c3a3ff", 3: "#6cb8ff", 2: "#b4d96c", 1: "#b9bec6" };
+  const app = document.getElementById("app");
+  let DATA, BY_ID, ROWS, spriteImg;
+
+  // ---------- 保存（このブラウザだけ） ----------
+  const store = {
+    load() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch { return null; } },
+    save(v) { try { localStorage.setItem(STORE_KEY, JSON.stringify(v)); } catch {} },
+  };
+  const saved = store.load() || {};
+  // 開始画面の条件。初期値は defaultPrefs()（「条件をリセット」でもこれに戻す）
+  const defaultPrefs = () => ({
+    rarities: [6, 5, 4, 3, 2, 1],
+    profs: PROFS.slice(),
+    topN: 10,
+    excluded: new Set(),
+    alters: false, // 異格を別枠で含めるか（既定はオフ＝元オペレーターのみ）
+    genders: ["F", "M", "X"], // X = その他（機械・不明など）
+    collabs: true, // コラボオペレーターを含めるか（既定はオン）
+  });
+  const prefs = defaultPrefs();
+  if (saved.rarities) prefs.rarities = saved.rarities;
+  if (saved.profs) prefs.profs = saved.profs;
+  if (saved.topN) prefs.topN = saved.topN;
+  if (saved.excluded) prefs.excluded = new Set(saved.excluded);
+  if (saved.alters === true) prefs.alters = true;
+  if (saved.genders) prefs.genders = saved.genders;
+  if (saved.collabs === false) prefs.collabs = false;
+  let resetConfirming = false;
+  let run = saved.run || null; // { items, topN, answers, done }
+  const persist = () => store.save({ rarities: prefs.rarities, profs: prefs.profs, topN: prefs.topN, excluded: [...prefs.excluded], alters: prefs.alters, genders: prefs.genders, collabs: prefs.collabs, run });
+
+  // ---------- ユーティリティ ----------
+  const el = (tag, attrs = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") n.className = v;
+      else if (k === "style") n.style.cssText = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of kids.flat()) if (c != null) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+    return n;
+  };
+  const avatar = (op, cls = "av") => {
+    const a = el("span", { class: cls, role: "img", "aria-label": op.n });
+    const col = op.i % DATA.cols, row = Math.floor(op.i / DATA.cols);
+    a.style.backgroundSize = `${DATA.cols * 100}% ${ROWS * 100}%`;
+    a.style.backgroundPosition = `${(col / (DATA.cols - 1)) * 100}% ${(row / (ROWS - 1)) * 100}%`;
+    return a;
+  };
+  // カード背景。o.k = 1 は画像作成時にキャラごとの人物位置に合わせて切り出し済み（拡大しない）
+  const artImg = (o) => el("img", { src: `art/${o.id}.jpg`, alt: "", decoding: "async", class: o.k ? "fit" : null });
+  // 背景透過の顔アイコン（faces/<n>.png は 25 人ずつ 5x5）
+  const face = (op) => {
+    const j = op.i % 25;
+    const f = el("span", { class: "face", "aria-hidden": "true" });
+    f.style.backgroundImage = `url("faces/${Math.floor(op.i / 25)}.png")`;
+    f.style.backgroundSize = "500% 500%";
+    f.style.backgroundPosition = `${(j % 5) * 25}% ${Math.floor(j / 5) * 25}%`;
+    return f;
+  };
+  const stars = (r) => el("span", { class: "stars", style: `color: var(${RARITY_COLOR[r]})` }, "★".repeat(r));
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // ---------- ソート本体 ----------
+  // 4人ずつのトーナメントで1位を決め、1位を抜いた枠だけ勝ち上がりをやり直して次の順位を決める。
+  // 質問のたびに yield し、回答（選んだID）を受け取る。回答履歴から何度でも同じ状態を再現できる。
+  // 回答が "!ID" のときはそのオペレーターを除外する: そのキャラが勝ち上がっていた枠を下の段から選び直し、
+  // 同じ質問を残りの候補で出し直す。
+  function* tournament(items, topN) {
+    const levels = [items.slice()];
+    // 段 L の idx 番目の枠の勝者を、ひとつ下の段の 4 枠から決める
+    function* pick(L, idx) {
+      for (;;) {
+        const c = levels[L - 1].slice(idx * 4, idx * 4 + 4).filter((x) => x != null);
+        if (c.length <= 1) return c[0] ?? null;
+        const a = yield c;
+        if (typeof a === "string" && a.startsWith("!")) { yield* drop(a.slice(1), L - 1); continue; }
+        return a;
+      }
+    }
+    // 除外: 最下段から消し、その枠の勝ち上がりを maxL 段目まで選び直す
+    function* drop(id, maxL) {
+      let pos = levels[0].indexOf(id);
+      if (pos < 0) return;
+      levels[0][pos] = null;
+      for (let l = 1; l <= maxL; l++) {
+        const idx = Math.floor(pos / 4);
+        levels[l][idx] = yield* pick(l, idx);
+        pos = idx;
+      }
+    }
+    while (levels[levels.length - 1].length > 1) {
+      const L = levels.length, n = Math.ceil(levels[L - 1].length / 4);
+      levels.push(new Array(n).fill(null));
+      for (let idx = 0; idx < n; idx++) levels[L][idx] = yield* pick(L, idx);
+    }
+    const ranking = [];
+    while (ranking.length < topN) {
+      const champ = levels[levels.length - 1][0];
+      if (champ == null) break;
+      ranking.push(champ);
+      if (ranking.length >= topN) break;
+      let pos = levels[0].indexOf(champ);
+      levels[0][pos] = null;
+      for (let L = 1; L < levels.length; L++) {
+        const idx = Math.floor(pos / 4);
+        levels[L][idx] = yield* pick(L, idx);
+        pos = idx;
+      }
+    }
+    return ranking;
+  }
+
+  // 回答履歴を流し込んで、次の質問か最終結果を返す
+  function replay(r) {
+    const gen = tournament(r.items, r.topN);
+    const memo = new Map();
+    let i = 0, step = gen.next(), asked = 0, dropped = 0;
+    while (!step.done) {
+      const cands = step.value;
+      const key = cands.slice().sort().join("|");
+      if (memo.has(key)) { step = gen.next(memo.get(key)); continue; }
+      if (i >= r.answers.length) return { question: cands, asked, dropped };
+      const ans = r.answers[i++];
+      const isDrop = typeof ans === "string" && ans.startsWith("!");
+      if (!cands.includes(isDrop ? ans.slice(1) : ans)) { r.answers.length = i - 1; return { question: cands, asked, dropped }; }
+      if (isDrop) dropped++; else { memo.set(key, ans); asked++; }
+      step = gen.next(ans);
+    }
+    return { ranking: step.value, asked, dropped };
+  }
+
+  function estimate(n, topN) {
+    if (n < 2) return 0;
+    let q = 0, depth = 0, m = n;
+    while (m > 1) { const g = Math.ceil(m / 4); q += m % 4 === 1 ? g - 1 : g; m = g; depth++; }
+    return q + (Math.min(topN, n) - 1) * depth;
+  }
+
+  // ---------- 画面: 設定 ----------
+  // 異格（o.b = 元オペレーターのID）は、オプションをオンにしたときだけ別枠で含める
+  // コラボ（o.c = コラボ名）はオフにすると除外する
+  const visibleOps = () => DATA.operators.filter((o) => (prefs.alters || !o.b) && (prefs.collabs || !o.c));
+  const genderKey = (o) => o.g || "X";
+  const GENDER_LABEL = { F: "女性", M: "男性", X: "その他" };
+  const filtered = () => visibleOps().filter((o) =>
+    prefs.rarities.includes(o.r) && prefs.profs.includes(o.p) && prefs.genders.includes(genderKey(o)));
+  const pool = () => filtered().filter((o) => !prefs.excluded.has(o.id));
+
+  function renderSetup() {
+    app.replaceChildren();
+    const ops = visibleOps();
+    const alterCount = DATA.operators.filter((o) => o.b && (prefs.collabs || !o.c)).length;
+    const collabCount = DATA.operators.filter((o) => o.c && (prefs.alters || !o.b)).length;
+    const collabNames = [...new Set(DATA.operators.filter((o) => o.c).map((o) => o.c))].join("、");
+
+    if (run && !run.done && run.answers.length > 0) {
+      app.append(el("div", { class: "resume" },
+        el("div", {}, el("b", {}, "途中のソートがあります"), el("div", { class: "notice" }, `${runPool()}人 / ${runAnswered()}問回答済み`)),
+        el("div", { class: "actions" },
+          el("button", { class: "btn primary", onclick: () => renderSort() }, "続きから"),
+          el("button", { class: "btn", onclick: () => { run = null; persist(); renderSetup(); } }, "破棄する")),
+      ));
+      app.append(el("div", { style: "height:16px" }));
+    }
+
+    const panel = el("section", { class: "panel", "aria-label": "ソートの条件" });
+    const chipRow = (label, values, selected, fmt, count) => el("div", { class: "row" },
+      el("div", { class: "label" }, label),
+      el("div", { class: "chips" }, values.map((v) => el("button", {
+        class: "chip", "aria-pressed": String(selected.includes(v)),
+        onclick: () => { const i = selected.indexOf(v); i >= 0 ? selected.splice(i, 1) : selected.push(v); persist(); renderSetup(); },
+      }, fmt(v), el("span", { class: "n" }, count(v))))));
+
+    panel.append(
+      chipRow("レアリティ", [6, 5, 4, 3, 2, 1], prefs.rarities, (r) => "★" + r, (r) => ops.filter((o) => o.r === r).length),
+      chipRow("職業", PROFS, prefs.profs, (p) => p, (p) => ops.filter((o) => o.p === p).length),
+      chipRow("性別", ["F", "M", "X"], prefs.genders, (g) => GENDER_LABEL[g], (g) => ops.filter((o) => genderKey(o) === g).length),
+      el("div", { class: "row" },
+        el("div", { class: "label" }, "異格"),
+        el("div", { class: "chips", style: "align-items:center" },
+          el("button", {
+            class: "chip", "aria-pressed": String(prefs.alters),
+            onclick: () => { prefs.alters = !prefs.alters; persist(); renderSetup(); },
+          }, "別枠で含める", el("span", { class: "n" }, alterCount)),
+          el("span", { class: "notice" }, prefs.alters
+            ? "異格も1人のオペレーターとして並べます"
+            : "オフのときは元のオペレーターだけ"))),
+      el("div", { class: "row" },
+        el("div", { class: "label" }, "コラボ"),
+        el("div", { class: "chips", style: "align-items:center" },
+          el("button", {
+            class: "chip", "aria-pressed": String(prefs.collabs),
+            onclick: () => { prefs.collabs = !prefs.collabs; persist(); renderSetup(); },
+          }, "含める", el("span", { class: "n" }, collabCount)),
+          el("span", { class: "notice" }, collabNames))),
+      el("div", { class: "row" },
+        el("div", { class: "label" }, "ランキング"),
+        el("div", { class: "chips" }, [3, 5, 10].map((n) => el("button", {
+          class: "chip", "aria-pressed": String(prefs.topN === n),
+          onclick: () => { prefs.topN = n; persist(); renderSetup(); },
+        }, `TOP${n}`)))),
+    );
+
+    const p = pool();
+    const est = estimate(p.length, prefs.topN);
+    panel.append(el("div", { class: "startbar" },
+      el("div", { class: "stat" }, el("b", {}, p.length), "人から選ぶ · 約", el("b", {}, est), "問"),
+      el("div", { class: "actions", style: "align-items:center" },
+        resetConfirming
+          ? el("span", { class: "confirm" }, "条件と除外をすべて初期状態に戻しますか？",
+              el("button", { class: "btn small", onclick: () => { Object.assign(prefs, defaultPrefs()); resetConfirming = false; persist(); renderSetup(); } }, "リセットする"),
+              el("button", { class: "btn small", onclick: () => { resetConfirming = false; renderSetup(); } }, "やめる"))
+          : el("button", { class: "btn", onclick: () => { resetConfirming = true; renderSetup(); } }, "条件をリセット"),
+        el("button", { class: "btn primary", disabled: p.length < 2, onclick: start }, "ソート開始")),
+    ));
+    app.append(panel);
+
+    const list = filtered();
+    const roster = el("div", { class: "roster" }, list.map((o) => {
+      const on = !prefs.excluded.has(o.id);
+      const b = el("button", {
+        class: "mini", "aria-pressed": String(on), title: `${o.n}（★${o.r} ${o.p}）`,
+        onclick: () => { on ? prefs.excluded.add(o.id) : prefs.excluded.delete(o.id); persist(); renderSetup(); restoreScroll(); },
+      }, avatar(o), el("span", { class: "bar", style: `background: var(${RARITY_COLOR[o.r]})` }));
+      return b;
+    }));
+    const excludedHere = list.filter((o) => prefs.excluded.has(o.id)).length;
+    app.append(el("div", { style: "height:24px" }), el("section", { class: "panel", "aria-label": "対象オペレーター" },
+      el("div", { class: "roster-head" },
+        el("h2", {}, "対象オペレーター"),
+        el("div", { class: "actions" },
+          el("span", { class: "notice" }, excludedHere ? `${excludedHere}人を除外中` : "タップで除外できます"),
+          excludedHere ? el("button", { class: "btn small", onclick: () => { list.forEach((o) => prefs.excluded.delete(o.id)); persist(); renderSetup(); } }, "全員戻す") : null)),
+      roster));
+  }
+  // 回答中に除外した人数（"!ID"）を除いた対象人数と回答数
+  const isDropAns = (a) => typeof a === "string" && a.startsWith("!");
+  const runPool = () => run.items.length - run.answers.filter(isDropAns).length;
+  const runAnswered = () => run.answers.filter((a) => !isDropAns(a)).length;
+
+  let lastScroll = 0;
+  addEventListener("scroll", () => { lastScroll = scrollY; }, { passive: true });
+  const restoreScroll = () => scrollTo(0, lastScroll);
+
+  async function start() {
+    const items = shuffle(pool().map((o) => o.id));
+    run = { items, topN: Math.min(prefs.topN, items.length), answers: [], done: false };
+    persist();
+    await waitForQuestion(run.answers);
+    renderSort();
+    scrollTo(0, 0);
+  }
+
+  // ---------- 画像の先読み ----------
+  // 問題を出した時点で「どれを選んだ場合でも次に出る問題」は計算できるので、その画像を裏で読み込んでおく。
+  // 回答後は次の問題の画像がそろってから（最大 0.4 秒）画面を切り替え、絵が後から出てくるのを防ぐ。
+  const imgCache = new Map();
+  const loadImg = (url) => {
+    if (!imgCache.has(url)) {
+      imgCache.set(url, new Promise((done) => {
+        const i = new Image();
+        i.onload = () => (i.decode ? i.decode() : Promise.resolve()).catch(() => {}).then(done);
+        i.onerror = done;
+        i.src = url;
+      }));
+    }
+    return imgCache.get(url);
+  };
+  const imageUrls = (ids) => ids.flatMap((id) => {
+    const o = BY_ID.get(id);
+    return [o.a != null ? `art/${o.id}.jpg` : null, `faces/${Math.floor(o.i / 25)}.png`].filter(Boolean);
+  });
+  const questionFor = (answers) => replay({ items: run.items, topN: run.topN, answers: answers.slice() }).question || null;
+  const waitForQuestion = (answers) => {
+    const q = questionFor(answers);
+    if (!q) return Promise.resolve();
+    return Promise.race([Promise.all(imageUrls(q).map(loadImg)), new Promise((r) => setTimeout(r, 400))]);
+  };
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 50));
+  function prefetchNext(question) {
+    const base = run.answers.slice();
+    idle(() => {
+      for (const id of question) {
+        const q = questionFor([...base, id]);
+        if (q) imageUrls(q).forEach(loadImg);
+      }
+    });
+  }
+
+  // ---------- 画面: 選択 ----------
+  let confirming = false;
+  function renderSort() {
+    const st = replay(run);
+    if (st.ranking) { run.done = true; run.ranking = st.ranking; persist(); return renderResult(); }
+    const total = Math.max(estimate(run.items.length - st.dropped, run.topN), st.asked + 1);
+    const pct = Math.min(99, Math.round((st.asked / total) * 100));
+    const cands = st.question.map((id) => BY_ID.get(id));
+
+    app.replaceChildren(el("section", { class: "panel", "aria-label": "質問" },
+      el("div", { class: "progress" },
+        el("div", { class: "meta" }, el("span", {}, `Q.${st.asked + 1}`), el("span", {}, `残り 約${Math.max(1, total - st.asked)}問 · ${pct}%`)),
+        el("div", { class: "track" }, el("div", { class: "fill", style: `width:${pct}%` }))),
+      el("p", { class: "q" }, "いちばん好きなのは？"),
+      el("div", { class: "cards", style: `--n:${cands.length}` }, cands.map((o, k) => el("div", { class: "cardwrap" }, el("button", {
+        class: "card", "aria-label": `${k + 1}: ${o.n}（★${o.r} ${[o.p, o.s].filter(Boolean).join("・")}）`, onclick: () => answer(o.id),
+        style: `--rc-light: ${RARITY_LIGHT[o.r]}`,
+      },
+        el("span", { class: "art" },
+          o.a != null ? artImg(o) : avatar(o, "av big")),
+        el("span", { class: "key", "aria-hidden": "true" }, k + 1),
+        el("span", { class: "band" },
+          face(o),
+          el("span", { class: "stars" }, "★".repeat(o.r)),
+          el("span", { class: "name" }, o.n),
+          el("span", { class: "cls" }, [o.p, o.s].filter(Boolean).join(" · ")))),
+        el("button", { class: "drop", title: "このオペレーターをソートから外す", "aria-label": `${o.n}を除外`, onclick: () => dropOp(o.id) }, "除外")))),
+      dropNotice ? el("p", { class: "notice", "aria-live": "polite" }, dropNotice) : null,
+      el("div", { class: "controls" },
+        el("button", { class: "btn", disabled: run.answers.length === 0, onclick: undo }, "← ひとつ戻る"),
+        confirming
+          ? el("span", { class: "confirm" }, "最初からやり直しますか？",
+              el("button", { class: "btn small", onclick: () => { confirming = false; run = null; persist(); renderSetup(); } }, "やり直す"),
+              el("button", { class: "btn small", onclick: () => { confirming = false; renderSort(); } }, "続ける"))
+          : el("button", { class: "btn", onclick: () => { confirming = true; renderSort(); } }, "条件を変えてやり直す")),
+    ));
+    prefetchNext(st.question);
+  }
+  let answering = false;
+  let dropNotice = "";
+  async function answer(id) {
+    if (answering) return; // 画像待ちの間の連打で二重に回答しないように
+    answering = true;
+    confirming = false;
+    run.answers.push(id);
+    persist();
+    try { await waitForQuestion(run.answers); } finally { answering = false; }
+    renderSort();
+  }
+  // 回答中の除外: "!ID" を回答履歴に積む（ひとつ戻るで取り消せる）。開始画面の除外リストにも入れる
+  async function dropOp(id) {
+    if (answering) return;
+    prefs.excluded.add(id);
+    dropNotice = `${BY_ID.get(id).n}を除外しました。「ひとつ戻る」で取り消せます。`;
+    await answer("!" + id);
+    dropNotice = "";
+  }
+  function undo() {
+    if (!run.answers.length) return;
+    confirming = false;
+    const last = run.answers.pop();
+    if (typeof last === "string" && last.startsWith("!")) prefs.excluded.delete(last.slice(1));
+    dropNotice = "";
+    persist();
+    renderSort();
+  }
+
+  addEventListener("keydown", (e) => {
+    if (!run || run.done || !app.querySelector(".cards")) return;
+    if (e.key >= "1" && e.key <= "4") { const b = app.querySelectorAll(".card")[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } }
+    else if (e.key === "Backspace" || e.key === "z") { e.preventDefault(); undo(); }
+  });
+
+  // ---------- 画面: 結果 ----------
+  async function renderResult() {
+    const ranks = run.ranking.map((id) => BY_ID.get(id));
+    const img = el("img", { class: "result-img", alt: `ベストオペレーターTOP${ranks.length}: ` + ranks.map((o, i) => `${i + 1}位 ${o.n}`).join("、") });
+    const saveBtn = el("button", { class: "btn primary", onclick: () => saveImage() }, "画像を保存");
+    const msg = el("span", { class: "notice", "aria-live": "polite" });
+    const shareText = `ベストオペレーターTOP${ranks.length}\n` + ranks.slice(0, 5).map((o, i) => `${i + 1}. ${o.n}`).join("\n") + (ranks.length > 5 ? "\n…" : "");
+    const intent = "https://x.com/intent/post?" + new URLSearchParams({
+      text: shareText,
+      ...(SHARE_URL ? { url: SHARE_URL } : {}),
+      hashtags: "アークナイツオペレーターソート,アークナイツ",
+    });
+
+    app.replaceChildren(
+      el("section", { class: "panel", "aria-label": "結果" },
+        el("div", {}, el("div", { class: "eyebrow" }, `${runPool()}人から選出 · ${runAnswered()}問回答`), el("h2", {}, `ベストオペレーター TOP${ranks.length}`)),
+        img,
+        el("div", { class: "actions" },
+          saveBtn,
+          el("a", { class: "btn", href: intent, target: "_blank", rel: "noopener" }, "Xに投稿する"),
+          el("button", { class: "btn", onclick: () => { run = null; persist(); renderSetup(); scrollTo(0, 0); } }, "もう一度ソートする")),
+        el("p", { class: "notice" }, "Xには画像を添付できないため、保存した画像を投稿画面で添付してください。保存できない環境では、画像を長押し（右クリック）して保存できます。"),
+        msg,
+        el("ol", { class: "ranking" }, ranks.map((o, i) => el("li", {},
+          el("span", { class: "rk" }, i + 1), avatar(o),
+          el("span", {}, el("div", { class: "nm" }, o.n), el("div", { class: "sub" }, `★${o.r} ${o.p}${o.s ? " · " + o.s : ""}`))))),
+      ),
+    );
+
+    const canvas = await drawResult(ranks);
+    canvas.toBlob((blob) => {
+      resultBlob = blob;
+      img.src = URL.createObjectURL(blob);
+    }, "image/png");
+
+    async function saveImage() {
+      if (!resultBlob) return;
+      const filename = `ak-operator-sort-top${ranks.length}.png`;
+      const dl = window.claude?.use ? await window.claude.use("downloads").catch(() => null) : null;
+      if (dl) {
+        try { await dl.save({ filename, data: resultBlob }); msg.textContent = "画像を保存しました。"; }
+        catch (e) { msg.textContent = e?.code === "declined" ? "保存をキャンセルしました。" : "この画面では保存できません。画像を長押し（右クリック）して保存してください。"; }
+      } else {
+        const a = el("a", { href: img.src, download: filename }); document.body.append(a); a.click(); a.remove();
+      }
+    }
+  }
+  let resultBlob = null;
+
+  // ---------- 結果画像（1200x675） ----------
+  async function drawResult(ranks) {
+    const W = 1200, H = 675, c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    try { await Promise.all(['700 30px "Zen Kaku Gothic New"', '700 30px "Barlow Condensed"', '500 14px "JetBrains Mono"'].map((f) => document.fonts.load(f, "ベストオペレーター01AZ"))); } catch {}
+    const JP = '"Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif';
+    const RC = { 6: "#ff9f40", 5: "#f2d24b", 4: "#c3a3ff", 3: "#6cb8ff", 2: "#b4d96c", 1: "#b9bec6" };
+
+    g.fillStyle = "#15181c"; g.fillRect(0, 0, W, H);
+    g.save(); g.strokeStyle = "rgba(255,255,255,.035)"; g.lineWidth = 1;
+    for (let x = -H; x < W; x += 14) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
+    g.restore();
+    g.fillStyle = "#f0b04a"; g.fillRect(0, 0, W, 6);
+
+    g.fillStyle = "#98a1ad"; g.font = '500 14px "JetBrains Mono", monospace';
+    g.fillText(`OPERATOR PREFERENCE SORT · ${runPool()} OPERATORS · ${runAnswered()} ANSWERS`, 40, 44);
+    g.fillStyle = "#e9ecef"; g.font = `700 34px ${JP}`;
+    g.fillText(`ベストオペレーター TOP${ranks.length}`, 40, 88);
+
+    const drawAv = (o, x, y, s) => {
+      const col = o.i % DATA.cols, row = Math.floor(o.i / DATA.cols);
+      g.drawImage(spriteImg, col * DATA.cell, row * DATA.cell, DATA.cell, DATA.cell, x, y, s, s);
+      g.fillStyle = RC[o.r]; g.fillRect(x, y + s - 5, s, 5);
+    };
+    const fitText = (t, maxW, size, weight = 700) => {
+      let s = size; g.font = `${weight} ${s}px ${JP}`;
+      while (g.measureText(t).width > maxW && s > 11) { s--; g.font = `${weight} ${s}px ${JP}`; }
+    };
+    const rankNum = (n, x, y, size, color) => { g.fillStyle = color; g.font = `700 ${size}px "Barlow Condensed", sans-serif`; g.fillText(String(n).padStart(2, "0"), x, y); };
+
+    // 1位
+    const top = ranks[0], S1 = 330, x1 = 40, y1 = 124;
+    drawAv(top, x1, y1, S1);
+    g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(x1, y1, 92, 56);
+    rankNum(1, x1 + 12, y1 + 47, 50, "#f0b04a");
+    g.fillStyle = RC[top.r]; g.font = `700 18px ${JP}`; g.fillText("★".repeat(top.r), x1, y1 + S1 + 34);
+    g.fillStyle = "#e9ecef"; fitText(top.n, S1, 36); g.fillText(top.n, x1, y1 + S1 + 76);
+    g.fillStyle = "#98a1ad"; g.font = `500 16px ${JP}`; g.fillText([top.p, top.s].filter(Boolean).join(" · "), x1, y1 + S1 + 104);
+
+    // 2位以下
+    const rest = ranks.slice(1);
+    if (rest.length) {
+      const gx = 410, gy = 124, gw = W - gx - 40, gh = H - gy - 60;
+      const cols = rest.length <= 2 ? 1 : rest.length <= 4 ? 2 : 3;
+      const rows = Math.ceil(rest.length / cols);
+      const cw = gw / cols, ch = Math.min(gh / rows, 200);
+      const s = Math.min(ch - 16, cw * 0.46, 150);
+      rest.forEach((o, k) => {
+        const cx = gx + (k % cols) * cw, cy = gy + Math.floor(k / cols) * ch;
+        drawAv(o, cx, cy, s);
+        const tx = cx + s + 14, tw = cw - s - 26;
+        rankNum(k + 2, tx, cy + 34, 34, "#98a1ad");
+        g.fillStyle = RC[o.r]; g.font = `700 13px ${JP}`; g.fillText("★".repeat(o.r), tx, cy + 56);
+        g.fillStyle = "#e9ecef"; fitText(o.n, tw, 22); g.fillText(o.n, tx, cy + 84);
+        g.fillStyle = "#98a1ad"; fitText(o.p + (o.s ? " · " + o.s : ""), tw, 13, 500); g.fillText(o.p + (o.s ? " · " + o.s : ""), tx, cy + 106);
+      });
+    }
+
+    g.fillStyle = "#6f7782"; g.font = `500 13px ${JP}`;
+    g.fillText("#アークナイツオペレーターソート ／ 非公式ファンメイド ／ ©Hypergryph ©Yostar", 40, H - 24);
+    return c;
+  }
+
+  // ---------- 起動 ----------
+  Promise.all([
+    fetch("operators.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = "avatars.jpg"; }),
+  ]).then(([data, img]) => {
+    DATA = data; spriteImg = img;
+    ROWS = Math.ceil(DATA.operators.length / DATA.cols);
+    BY_ID = new Map(DATA.operators.map((o) => [o.id, o]));
+    document.getElementById("data-date").textContent = `収録 ${DATA.operators.length}人（日本版データ ${new Date(DATA.updatedAt).toLocaleDateString("ja-JP")} 時点）`;
+    if (run && run.items.some((id) => !BY_ID.has(id))) run = null;
+    if (run && run.done) renderResult(); else renderSetup();
+  }).catch(() => {
+    app.replaceChildren(el("p", { class: "notice" }, "オペレーターデータを読み込めませんでした。ページを再読み込みしてください。"));
+  });
+})();
+</script>
+
+</body>
+</html>
