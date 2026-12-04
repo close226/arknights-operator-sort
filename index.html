@@ -105,7 +105,7 @@ header { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
 .mini[aria-pressed="false"]::after { content: "×"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: var(--ink); }
 .mini .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
 
-.av { background-image: url("avatars.jpg"); background-repeat: no-repeat; background-color: #3a3f46; display: block; }
+.av { background-repeat: no-repeat; background-color: #3a3f46; display: block; }
 
 /* 選択画面 */
 .progress { display: grid; gap: 6px; }
@@ -187,6 +187,10 @@ footer a { color: var(--accent); }
 (() => {
   "use strict";
   const STORE_KEY = "ak-oshisort-v1";
+  // 公開用ファイルを作るとき（build-dist.mjs）に版番号へ置き換わる。データや画像の URL に付けて、
+  // 更新後にブラウザに残った古いファイルが使われないようにする
+  const BUILD = "202612040506";
+  const asset = (p) => (BUILD === "dev" ? p : `${p}?v=${BUILD}`);
   // Xの投稿文に付けるこのサービスのリンク。一般公開したら公開URLを入れる（空のあいだはリンクを付けない）
   const SHARE_URL = "https://close226.github.io/arknights-operator-sort/";
   const PROFS = ["先鋒", "前衛", "重装", "狙撃", "術師", "医療", "補助", "特殊"];
@@ -458,17 +462,18 @@ footer a { color: var(--accent); }
   const avatar = (op, cls = "av") => {
     const a = el("span", { class: cls, role: "img", "aria-label": nm(op) });
     const col = op.i % DATA.cols, row = Math.floor(op.i / DATA.cols);
+    a.style.backgroundImage = `url("${asset("avatars.jpg")}")`;
     a.style.backgroundSize = `${DATA.cols * 100}% ${ROWS * 100}%`;
     a.style.backgroundPosition = `${(col / (DATA.cols - 1)) * 100}% ${(row / (ROWS - 1)) * 100}%`;
     return a;
   };
   // カード背景。o.k = 1 は画像作成時にキャラごとの人物位置に合わせて切り出し済み（拡大しない）
-  const artImg = (o) => el("img", { src: `art/${o.id}.jpg`, alt: "", decoding: "async", class: o.k ? "fit" : null });
+  const artImg = (o) => el("img", { src: asset(`art/${o.id}.jpg`), alt: "", decoding: "async", class: o.k ? "fit" : null });
   // 背景透過の顔アイコン（faces/<n>.png は 25 人ずつ 5x5）
   const face = (op) => {
     const j = op.i % 25;
     const f = el("span", { class: "face", "aria-hidden": "true" });
-    f.style.backgroundImage = `url("faces/${Math.floor(op.i / 25)}.png")`;
+    f.style.backgroundImage = `url("${asset(`faces/${Math.floor(op.i / 25)}.png`)}")`;
     f.style.backgroundSize = "500% 500%";
     f.style.backgroundPosition = `${(j % 5) * 25}% ${Math.floor(j / 5) * 25}%`;
     return f;
@@ -698,7 +703,7 @@ footer a { color: var(--accent); }
   };
   const imageUrls = (ids) => ids.flatMap((id) => {
     const o = BY_ID.get(id);
-    return [o.a != null ? `art/${o.id}.jpg` : null, `faces/${Math.floor(o.i / 25)}.png`].filter(Boolean);
+    return [o.a != null ? asset(`art/${o.id}.jpg`) : null, asset(`faces/${Math.floor(o.i / 25)}.png`)].filter(Boolean);
   });
   const questionFor = (answers) => replay({ items: run.items, topN: run.topN, answers: answers.slice() }).question || null;
   const waitForQuestion = (answers) => {
@@ -925,8 +930,8 @@ footer a { color: var(--accent); }
 
   // ---------- 起動 ----------
   Promise.all([
-    fetch("operators.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
-    new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = "avatars.jpg"; }),
+    fetch(asset("operators.json")).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = asset("avatars.jpg"); }),
   ]).then(([data, img]) => {
     DATA = data; spriteImg = img;
     ROWS = Math.ceil(DATA.operators.length / DATA.cols);
