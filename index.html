@@ -38,10 +38,14 @@ img { max-width: 100%; }
   --accent-ink: #ffffff;
   --chip: #dfe3e8;
   --r6: #c4650a; --r5: #a88400; --r4: #7d55c7; --r3: #2a78c2; --r2: #5f8a1c; --r1: #6b7078;
-  --font-display: "Barlow Condensed", "Zen Kaku Gothic New", sans-serif;
   --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-display: "Barlow Condensed", var(--font-body);
   --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
 }
+/* 言語ごとの本文フォント（中国語・韓国語は日本語フォントに字形がないため各 OS の標準フォント） */
+:root[lang="zh-CN"] { --font-body: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+:root[lang="zh-TW"] { --font-body: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+:root[lang="ko"] { --font-body: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #15181c; --panel: #1d2127; --line: #333943; --ink: #e9ecef; --muted: #98a1ad;
@@ -70,6 +74,10 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 
 h2 { font-size: 20px; margin: 0; text-wrap: balance; }
 .lead { color: var(--muted); margin: 0; max-width: 60ch; }
 header { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+.topline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.langs { display: flex; flex-wrap: wrap; gap: 4px; }
+.langs button { border: 1px solid var(--line); background: transparent; border-radius: 3px; padding: 1px 8px; font-size: 12px; color: var(--muted); }
+.langs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 16px; }
 .row { display: grid; grid-template-columns: 5.5em 1fr; gap: 10px; align-items: start; }
@@ -156,9 +164,12 @@ footer a { color: var(--accent); }
 
 <div class="wrap">
   <header>
-    <div class="eyebrow">Operator Preference Sort · JP server data</div>
-    <h1>アークナイツオペレーターソート</h1>
-    <p class="lead">表示される2〜4人の中から、いちばん好きなオペレーターを選び続けてください。最後に上位のランキングと、Xに貼れる画像ができます。</p>
+    <div class="topline">
+      <div class="eyebrow">Operator Preference Sort · JP server data</div>
+      <nav class="langs" id="langs" aria-label="Language"></nav>
+    </div>
+    <h1 id="title">アークナイツ&#8203;オペレーター&#8203;ソート</h1>
+    <p class="lead" id="lead">表示される2〜4人の中から、いちばん好きなオペレーターを選び続けてください。最後に上位のランキングと、Xに貼れる画像ができます。</p>
   </header>
 
   <main id="app">
@@ -166,8 +177,8 @@ footer a { color: var(--accent); }
   </main>
 
   <footer>
-    <div>非公式ツールです。ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します。</div>
-    <div>不具合のご報告は X（<a href="https://x.com/close_226" target="_blank" rel="noopener">@close_226</a>）までお願いします。</div>
+    <div id="f-rights">非公式ツールです。ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します。</div>
+    <div id="f-bug">不具合のご報告は X（<a href="https://x.com/close_226" target="_blank" rel="noopener">@close_226</a>）までお願いします。</div>
     <div id="data-date"></div>
   </footer>
 </div>
@@ -184,6 +195,225 @@ footer a { color: var(--accent); }
   const RARITY_LIGHT = { 6: "#ff9f40", 5: "#f2d24b", 4: "#c3a3ff", 3: "#6cb8ff", 2: "#b4d96c", 1: "#b9bec6" };
   const app = document.getElementById("app");
   let DATA, BY_ID, ROWS, spriteImg;
+
+  // ---------- 表示言語 ----------
+  // ja: 日本語 / en: English / zh: 简体中文 / tw: 繁體中文 / ko: 한국어
+  // オペレーター名・職分名は operators.json の L / LS（各サーバーの公式表記）、それ以外はこの辞書を使う
+  const LANGS = { ja: "日本語", en: "English", zh: "简体中文", tw: "繁體中文", ko: "한국어" };
+  const HTML_LANG = { ja: "ja", en: "en", zh: "zh-CN", tw: "zh-TW", ko: "ko" };
+  const BUG_LINK = () => el("a", { href: "https://x.com/close_226", target: "_blank", rel: "noopener" }, "@close_226");
+  const I18N = {
+    ja: {
+      title: "アークナイツオペレーターソート",
+      lead: "表示される2〜4人の中から、いちばん好きなオペレーターを選び続けてください。最後に上位のランキングと、Xに貼れる画像ができます。",
+      loading: "オペレーターデータを読み込んでいます…",
+      loadError: "オペレーターデータを読み込めませんでした。ページを再読み込みしてください。",
+      rights: "非公式ツールです。ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します。",
+      bug: () => ["不具合のご報告は X（", BUG_LINK(), "）までお願いします。"],
+      dataDate: (n, d) => `収録 ${n}人（日本版データ ${d} 時点）`,
+      sep: "・",
+      resumeTitle: "途中のソートがあります", resumeInfo: (p, a) => `${p}人 / ${a}問回答済み`, resume: "続きから", discard: "破棄する",
+      settings: "ソートの条件", rarity: "レアリティ", prof: "職業", gender: "性別", alter: "異格", collab: "コラボ", ranking: "ランキング",
+      genders: { F: "女性", M: "男性", X: "その他" },
+      profs: ["先鋒", "前衛", "重装", "狙撃", "術師", "医療", "補助", "特殊"],
+      alterBtn: "別枠で含める", alterOn: "異格も1人のオペレーターとして並べます", alterOff: "オフのときは元のオペレーターだけ",
+      collabBtn: "含める",
+      stat: ["", "人から選ぶ · 約", "問"],
+      resetAsk: "条件と除外をすべて初期状態に戻しますか？", resetDo: "リセットする", cancel: "やめる", reset: "条件をリセット", start: "ソート開始",
+      roster: "対象オペレーター", excludedN: (n) => `${n}人を除外中`, tapExclude: "タップで除外できます", restoreAll: "全員戻す",
+      question: "いちばん好きなのは？", remaining: (n, p) => `残り 約${n}問 · ${p}%`, questionAria: "質問",
+      drop: "除外", dropTitle: "このオペレーターをソートから外す", dropAria: (n) => `${n}を除外`,
+      dropped: (n) => `${n}を除外しました。「ひとつ戻る」で取り消せます。`,
+      back: "← ひとつ戻る", restartAsk: "最初からやり直しますか？", restartDo: "やり直す", keepGoing: "続ける", restart: "条件を変えてやり直す",
+      resultAria: "結果", picked: (p, a) => `${p}人から選出 · ${a}問回答`, best: (n) => `ベストオペレーター TOP${n}`, cond: "条件：",
+      save: "画像を保存", post: "Xに投稿する", again: "もう一度ソートする",
+      postNote: "Xには画像を添付できないため、保存した画像を投稿画面で添付してください。保存できない環境では、画像を長押し（右クリック）して保存できます。",
+      saved: "画像を保存しました。", saveCanceled: "保存をキャンセルしました。", cantSave: "この画面では保存できません。画像を長押し（右クリック）して保存してください。",
+      rankAlt: (i, n) => `${i}位 ${n}`, shareHead: (n) => `ベストオペレーターTOP${n}`,
+      hashtags: "アークナイツオペレーターソート,ArknightsOperatorSort,アークナイツ",
+      canvasFoot: "#アークナイツオペレーターソート（非公式）　ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します",
+      alterIn: "異格を含む", alterOut: "異格なし", collabIn: "コラボを含む", collabOut: "コラボなし",
+      collabs: {},
+    },
+    en: {
+      title: "Arknights Operator Sort",
+      lead: "Keep picking your favorite from the 2–4 operators shown. At the end you get a ranking of your top picks and an image you can post on X.",
+      loading: "Loading operator data…",
+      loadError: "Couldn't load the operator data. Please reload the page.",
+      rights: "Unofficial tool. Game images and names belong to Hypergryph / Yostar.",
+      bug: () => ["Please report bugs on X (", BUG_LINK(), ")."],
+      dataDate: (n, d) => `${n} operators (JP server data as of ${d})`,
+      sep: ", ",
+      resumeTitle: "You have a sort in progress", resumeInfo: (p, a) => `${p} operators / ${a} answered`, resume: "Continue", discard: "Discard",
+      settings: "Sort settings", rarity: "Rarity", prof: "Class", gender: "Gender", alter: "Alters", collab: "Collabs", ranking: "Ranking",
+      genders: { F: "Female", M: "Male", X: "Other" },
+      profs: ["Vanguard", "Guard", "Defender", "Sniper", "Caster", "Medic", "Supporter", "Specialist"],
+      alterBtn: "Include separately", alterOn: "Alters are ranked as operators of their own", alterOff: "When off, only the original operators are included",
+      collabBtn: "Include",
+      stat: ["", " operators · about ", " questions"],
+      resetAsk: "Reset all settings and exclusions?", resetDo: "Reset", cancel: "Cancel", reset: "Reset settings", start: "Start sorting",
+      roster: "Operators", excludedN: (n) => `${n} excluded`, tapExclude: "Tap an operator to exclude it", restoreAll: "Restore all",
+      question: "Which one do you like most?", remaining: (n, p) => `About ${n} left · ${p}%`, questionAria: "Question",
+      drop: "Exclude", dropTitle: "Remove this operator from the sort", dropAria: (n) => `Exclude ${n}`,
+      dropped: (n) => `${n} was excluded. Use "Back" to undo.`,
+      back: "← Back", restartAsk: "Start over?", restartDo: "Start over", keepGoing: "Continue", restart: "Change settings and restart",
+      resultAria: "Result", picked: (p, a) => `From ${p} operators · ${a} answers`, best: (n) => `Best Operators TOP${n}`, cond: "Filters: ",
+      save: "Save image", post: "Post on X", again: "Sort again",
+      postNote: "X can't attach the image for you, so please attach the saved image in the post. If saving doesn't work, long-press (or right-click) the image to save it.",
+      saved: "Image saved.", saveCanceled: "Saving was canceled.", cantSave: "Saving isn't available here. Long-press (or right-click) the image to save it.",
+      rankAlt: (i, n) => `#${i} ${n}`, shareHead: (n) => `Best Operators TOP${n}`,
+      hashtags: "アークナイツオペレーターソート,ArknightsOperatorSort,Arknights",
+      canvasFoot: "#ArknightsOperatorSort (unofficial)   Game images and names belong to Hypergryph / Yostar",
+      alterIn: "Alters included", alterOut: "No alters", collabIn: "Collabs included", collabOut: "No collabs",
+      collabs: { "モンスターハンター": "Monster Hunter", "レインボーシックス シージ": "Rainbow Six Siege", "ダンジョン飯": "Delicious in Dungeon", "羅小黒戦記": "The Legend of Hei" },
+    },
+    zh: {
+      title: "明日方舟干员排序",
+      lead: "从显示的2～4名干员中，持续选出你最喜欢的一位。最后会生成排名，以及可以发到X上的图片。",
+      loading: "正在读取干员数据…",
+      loadError: "无法读取干员数据。请重新加载页面。",
+      rights: "非官方工具。游戏内图片及名称的权利归 Hypergryph / Yostar 所有。",
+      bug: () => ["如发现问题，请在 X（", BUG_LINK(), "）反馈。"],
+      dataDate: (n, d) => `收录 ${n} 名干员（日服数据，截至 ${d}）`,
+      sep: "、",
+      resumeTitle: "有未完成的排序", resumeInfo: (p, a) => `${p} 名 / 已回答 ${a} 题`, resume: "继续", discard: "放弃",
+      settings: "排序条件", rarity: "稀有度", prof: "职业", gender: "性别", alter: "异格", collab: "联动", ranking: "排名",
+      genders: { F: "女性", M: "男性", X: "其他" },
+      profs: ["先锋", "近卫", "重装", "狙击", "术师", "医疗", "辅助", "特种"],
+      alterBtn: "单独计入", alterOn: "异格干员也作为独立干员参与排序", alterOff: "关闭时只包含原干员",
+      collabBtn: "包含",
+      stat: ["从 ", " 名干员中选择 · 约 ", " 题"],
+      resetAsk: "将所有条件和排除恢复为初始状态？", resetDo: "重置", cancel: "取消", reset: "重置条件", start: "开始排序",
+      roster: "参与的干员", excludedN: (n) => `已排除 ${n} 名`, tapExclude: "点击干员即可排除", restoreAll: "全部恢复",
+      question: "你最喜欢哪一位？", remaining: (n, p) => `剩余约 ${n} 题 · ${p}%`, questionAria: "问题",
+      drop: "排除", dropTitle: "将该干员移出排序", dropAria: (n) => `排除${n}`,
+      dropped: (n) => `已排除${n}。可点击“返回上一步”撤销。`,
+      back: "← 返回上一步", restartAsk: "要重新开始吗？", restartDo: "重新开始", keepGoing: "继续", restart: "更改条件并重新开始",
+      resultAria: "结果", picked: (p, a) => `从 ${p} 名中选出 · 回答 ${a} 题`, best: (n) => `最佳干员 TOP${n}`, cond: "条件：",
+      save: "保存图片", post: "发布到X", again: "再排一次",
+      postNote: "X无法自动附加图片，请在发布页面附上保存的图片。无法保存时，可长按（或右键）图片保存。",
+      saved: "图片已保存。", saveCanceled: "已取消保存。", cantSave: "此页面无法保存。请长按（或右键）图片保存。",
+      rankAlt: (i, n) => `第${i}名 ${n}`, shareHead: (n) => `最佳干员TOP${n}`,
+      hashtags: "アークナイツオペレーターソート,ArknightsOperatorSort,明日方舟",
+      canvasFoot: "#ArknightsOperatorSort（非官方）　游戏内图片及名称的权利归 Hypergryph / Yostar 所有",
+      alterIn: "包含异格", alterOut: "不含异格", collabIn: "包含联动", collabOut: "不含联动",
+      collabs: { "モンスターハンター": "怪物猎人", "レインボーシックス シージ": "彩虹六号：围攻", "ダンジョン飯": "迷宫饭", "羅小黒戦記": "罗小黑战记" },
+    },
+    tw: {
+      title: "明日方舟幹員排序",
+      lead: "從顯示的2～4名幹員中，持續選出你最喜歡的一位。最後會產生排名，以及可以發到X上的圖片。",
+      loading: "正在讀取幹員資料…",
+      loadError: "無法讀取幹員資料。請重新載入頁面。",
+      rights: "非官方工具。遊戲內圖片及名稱的權利歸 Hypergryph / Yostar 所有。",
+      bug: () => ["如發現問題，請至 X（", BUG_LINK(), "）回報。"],
+      dataDate: (n, d) => `收錄 ${n} 名幹員（日版資料，截至 ${d}）`,
+      sep: "、",
+      resumeTitle: "有未完成的排序", resumeInfo: (p, a) => `${p} 名 / 已回答 ${a} 題`, resume: "繼續", discard: "放棄",
+      settings: "排序條件", rarity: "稀有度", prof: "職業", gender: "性別", alter: "異格", collab: "聯動", ranking: "排名",
+      genders: { F: "女性", M: "男性", X: "其他" },
+      profs: ["先鋒", "近衛", "重裝", "狙擊", "術師", "醫療", "輔助", "特種"],
+      alterBtn: "單獨計入", alterOn: "異格幹員也作為獨立幹員參與排序", alterOff: "關閉時只包含原幹員",
+      collabBtn: "包含",
+      stat: ["從 ", " 名幹員中選擇 · 約 ", " 題"],
+      resetAsk: "將所有條件與排除恢復為初始狀態？", resetDo: "重設", cancel: "取消", reset: "重設條件", start: "開始排序",
+      roster: "參與的幹員", excludedN: (n) => `已排除 ${n} 名`, tapExclude: "點擊幹員即可排除", restoreAll: "全部恢復",
+      question: "你最喜歡哪一位？", remaining: (n, p) => `剩餘約 ${n} 題 · ${p}%`, questionAria: "問題",
+      drop: "排除", dropTitle: "將此幹員移出排序", dropAria: (n) => `排除${n}`,
+      dropped: (n) => `已排除${n}。可點擊「返回上一步」復原。`,
+      back: "← 返回上一步", restartAsk: "要重新開始嗎？", restartDo: "重新開始", keepGoing: "繼續", restart: "變更條件並重新開始",
+      resultAria: "結果", picked: (p, a) => `從 ${p} 名中選出 · 回答 ${a} 題`, best: (n) => `最佳幹員 TOP${n}`, cond: "條件：",
+      save: "儲存圖片", post: "發布到X", again: "再排一次",
+      postNote: "X無法自動附加圖片，請在發布頁面附上儲存的圖片。無法儲存時，可長按（或右鍵）圖片儲存。",
+      saved: "圖片已儲存。", saveCanceled: "已取消儲存。", cantSave: "此頁面無法儲存。請長按（或右鍵）圖片儲存。",
+      rankAlt: (i, n) => `第${i}名 ${n}`, shareHead: (n) => `最佳幹員TOP${n}`,
+      hashtags: "アークナイツオペレーターソート,ArknightsOperatorSort,明日方舟",
+      canvasFoot: "#ArknightsOperatorSort（非官方）　遊戲內圖片及名稱的權利歸 Hypergryph / Yostar 所有",
+      alterIn: "包含異格", alterOut: "不含異格", collabIn: "包含聯動", collabOut: "不含聯動",
+      collabs: { "モンスターハンター": "魔物獵人", "レインボーシックス シージ": "虹彩六號：圍攻行動", "ダンジョン飯": "迷宮飯", "羅小黒戦記": "羅小黑戰記" },
+    },
+    ko: {
+      title: "명일방주 오퍼레이터 소트",
+      lead: "표시되는 2~4명 중에서 가장 좋아하는 오퍼레이터를 계속 골라 주세요. 마지막에 순위와 X에 올릴 수 있는 이미지가 만들어집니다.",
+      loading: "오퍼레이터 데이터를 불러오는 중…",
+      loadError: "오퍼레이터 데이터를 불러오지 못했습니다. 페이지를 새로고침해 주세요.",
+      rights: "비공식 도구입니다. 게임 내 이미지 및 명칭의 권리는 Hypergryph / Yostar에 있습니다.",
+      bug: () => ["버그 제보는 X(", BUG_LINK(), ")로 부탁드립니다."],
+      dataDate: (n, d) => `오퍼레이터 ${n}명 수록 (일본 서버 데이터, ${d} 기준)`,
+      sep: ", ",
+      resumeTitle: "진행 중인 소트가 있습니다", resumeInfo: (p, a) => `${p}명 / ${a}문항 답변`, resume: "이어하기", discard: "삭제",
+      settings: "소트 조건", rarity: "레어도", prof: "직군", gender: "성별", alter: "이격", collab: "콜라보", ranking: "순위",
+      genders: { F: "여성", M: "남성", X: "기타" },
+      profs: ["뱅가드", "가드", "디펜더", "스나이퍼", "캐스터", "메딕", "서포터", "스페셜리스트"],
+      alterBtn: "별도로 포함", alterOn: "이격도 한 명의 오퍼레이터로 취급합니다", alterOff: "끄면 원래 오퍼레이터만 포함됩니다",
+      collabBtn: "포함",
+      stat: ["", "명 중에서 선택 · 약 ", "문항"],
+      resetAsk: "모든 조건과 제외를 초기 상태로 되돌릴까요?", resetDo: "초기화", cancel: "취소", reset: "조건 초기화", start: "소트 시작",
+      roster: "대상 오퍼레이터", excludedN: (n) => `${n}명 제외 중`, tapExclude: "탭하면 제외할 수 있습니다", restoreAll: "모두 되돌리기",
+      question: "누가 가장 좋나요?", remaining: (n, p) => `남은 문항 약 ${n} · ${p}%`, questionAria: "문항",
+      drop: "제외", dropTitle: "이 오퍼레이터를 소트에서 제외", dropAria: (n) => `${n} 제외`,
+      dropped: (n) => `${n}을(를) 제외했습니다. '이전으로'로 취소할 수 있습니다.`,
+      back: "← 이전으로", restartAsk: "처음부터 다시 할까요?", restartDo: "다시 하기", keepGoing: "계속하기", restart: "조건을 바꿔 다시 하기",
+      resultAria: "결과", picked: (p, a) => `${p}명 중 선정 · ${a}문항 답변`, best: (n) => `베스트 오퍼레이터 TOP${n}`, cond: "조건: ",
+      save: "이미지 저장", post: "X에 게시", again: "다시 소트하기",
+      postNote: "X에는 이미지가 자동으로 첨부되지 않으므로, 저장한 이미지를 게시 화면에서 첨부해 주세요. 저장이 안 되는 환경에서는 이미지를 길게 누르거나 우클릭해서 저장할 수 있습니다.",
+      saved: "이미지를 저장했습니다.", saveCanceled: "저장을 취소했습니다.", cantSave: "이 화면에서는 저장할 수 없습니다. 이미지를 길게 누르거나 우클릭해서 저장해 주세요.",
+      rankAlt: (i, n) => `${i}위 ${n}`, shareHead: (n) => `베스트 오퍼레이터 TOP${n}`,
+      hashtags: "アークナイツオペレーターソート,ArknightsOperatorSort,명일방주",
+      canvasFoot: "#ArknightsOperatorSort (비공식)   게임 내 이미지 및 명칭의 권리는 Hypergryph / Yostar에 있습니다",
+      alterIn: "이격 포함", alterOut: "이격 제외", collabIn: "콜라보 포함", collabOut: "콜라보 제외",
+      collabs: { "モンスターハンター": "몬스터 헌터", "レインボーシックス シージ": "레인보우 식스 시즈", "ダンジョン飯": "던전밥", "羅小黒戦記": "나소흑전기" },
+    },
+  };
+  const LANG_KEY = "ak-operator-sort-lang";
+  const detectLang = () => {
+    for (const l of navigator.languages || [navigator.language || ""]) {
+      const s = String(l).toLowerCase();
+      if (s.startsWith("ja")) return "ja";
+      if (s.startsWith("ko")) return "ko";
+      if (/^zh-(tw|hk|mo|hant)/.test(s)) return "tw";
+      if (s.startsWith("zh")) return "zh";
+      if (s.startsWith("en")) return "en";
+    }
+    return "en";
+  };
+  let lang = (() => { try { const v = localStorage.getItem(LANG_KEY); if (LANGS[v]) return v; } catch {} return detectLang(); })();
+  const T = () => I18N[lang];
+  // 表示用の変換（内部の値は日本語のまま持つ）
+  const nm = (o) => (lang === "ja" ? o.n : o.L?.[lang] || o.n);
+  const subName = (o) => (lang === "ja" ? o.s : o.LS?.[lang] || o.s);
+  const profName = (p) => T().profs[PROFS.indexOf(p)] || p;
+  const collabName = (c) => T().collabs[c] || c;
+  const clsText = (o, sep) => [profName(o.p), subName(o)].filter(Boolean).join(sep);
+  const paren = (s) => (lang === "en" || lang === "ko" ? ` (${s})` : `（${s}）`);
+  // 結果画像の文字（言語ごとに字形のあるフォントを使う）
+  const canvasFont = () => (lang === "zh" ? '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif'
+    : lang === "tw" ? '"PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif'
+    : lang === "ko" ? '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif'
+    : '"Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif');
+
+  let view = "setup"; // 今の画面（言語を切り替えたら描き直す）
+  function applyChrome() {
+    const t = T();
+    document.documentElement.lang = HTML_LANG[lang];
+    document.title = t.title;
+    // 見出しは単語の途中で折り返さない設定なので、空白のない言語は区切り位置に改行の候補（ゼロ幅スペース）を入れる
+    const breakAt = { ja: ["アークナイツ", "オペレーター"], zh: ["明日方舟"], tw: ["明日方舟"] }[lang] || [];
+    document.getElementById("title").textContent = breakAt.reduce((s, w) => s.replace(w, w + "​"), t.title);
+    document.getElementById("lead").textContent = t.lead;
+    document.getElementById("f-rights").textContent = t.rights;
+    document.getElementById("f-bug").replaceChildren(...t.bug());
+    const loading = document.getElementById("loading");
+    if (loading) loading.textContent = t.loading;
+    if (DATA) document.getElementById("data-date").textContent = t.dataDate(DATA.operators.length, new Date(DATA.updatedAt).toLocaleDateString(HTML_LANG[lang]));
+    document.getElementById("langs").replaceChildren(...Object.entries(LANGS).map(([k, label]) => el("button", {
+      "aria-pressed": String(k === lang), lang: HTML_LANG[k],
+      onclick: () => { if (k === lang) return; lang = k; try { localStorage.setItem(LANG_KEY, k); } catch {} applyChrome(); rerender(); },
+    }, label)));
+  }
+  function rerender() {
+    if (!DATA) return;
+    if (view === "sort") renderSort(); else if (view === "result") renderResult(); else renderSetup();
+  }
 
   // ---------- 保存（このブラウザだけ） ----------
   const store = {
@@ -226,7 +456,7 @@ footer a { color: var(--accent); }
     return n;
   };
   const avatar = (op, cls = "av") => {
-    const a = el("span", { class: cls, role: "img", "aria-label": op.n });
+    const a = el("span", { class: cls, role: "img", "aria-label": nm(op) });
     const col = op.i % DATA.cols, row = Math.floor(op.i / DATA.cols);
     a.style.backgroundSize = `${DATA.cols * 100}% ${ROWS * 100}%`;
     a.style.backgroundPosition = `${(col / (DATA.cols - 1)) * 100}% ${(row / (ROWS - 1)) * 100}%`;
@@ -327,29 +557,30 @@ footer a { color: var(--accent); }
   // コラボ（o.c = コラボ名）はオフにすると除外する
   const visibleOps = () => DATA.operators.filter((o) => (prefs.alters || !o.b) && (prefs.collabs || !o.c));
   const genderKey = (o) => o.g || "X";
-  const GENDER_LABEL = { F: "女性", M: "男性", X: "その他" };
   const filtered = () => visibleOps().filter((o) =>
     prefs.rarities.includes(o.r) && prefs.profs.includes(o.p) && prefs.genders.includes(genderKey(o)));
   const pool = () => filtered().filter((o) => !prefs.excluded.has(o.id));
 
   function renderSetup() {
+    view = "setup";
+    const t = T();
     app.replaceChildren();
     const ops = visibleOps();
     const alterCount = DATA.operators.filter((o) => o.b && (prefs.collabs || !o.c)).length;
     const collabCount = DATA.operators.filter((o) => o.c && (prefs.alters || !o.b)).length;
-    const collabNames = [...new Set(DATA.operators.filter((o) => o.c).map((o) => o.c))].join("、");
+    const collabNames = [...new Set(DATA.operators.filter((o) => o.c).map((o) => collabName(o.c)))].join(t.sep);
 
     if (run && !run.done && run.answers.length > 0) {
       app.append(el("div", { class: "resume" },
-        el("div", {}, el("b", {}, "途中のソートがあります"), el("div", { class: "notice" }, `${runPool()}人 / ${runAnswered()}問回答済み`)),
+        el("div", {}, el("b", {}, t.resumeTitle), el("div", { class: "notice" }, t.resumeInfo(runPool(), runAnswered()))),
         el("div", { class: "actions" },
-          el("button", { class: "btn primary", onclick: () => renderSort() }, "続きから"),
-          el("button", { class: "btn", onclick: () => { run = null; persist(); renderSetup(); } }, "破棄する")),
+          el("button", { class: "btn primary", onclick: () => renderSort() }, t.resume),
+          el("button", { class: "btn", onclick: () => { run = null; persist(); renderSetup(); } }, t.discard)),
       ));
       app.append(el("div", { style: "height:16px" }));
     }
 
-    const panel = el("section", { class: "panel", "aria-label": "ソートの条件" });
+    const panel = el("section", { class: "panel", "aria-label": t.settings });
     const chipRow = (label, values, selected, fmt, count) => el("div", { class: "row" },
       el("div", { class: "label" }, label),
       el("div", { class: "chips" }, values.map((v) => el("button", {
@@ -358,29 +589,27 @@ footer a { color: var(--accent); }
       }, fmt(v), el("span", { class: "n" }, count(v))))));
 
     panel.append(
-      chipRow("レアリティ", [6, 5, 4, 3, 2, 1], prefs.rarities, (r) => "★" + r, (r) => ops.filter((o) => o.r === r).length),
-      chipRow("職業", PROFS, prefs.profs, (p) => p, (p) => ops.filter((o) => o.p === p).length),
-      chipRow("性別", ["F", "M", "X"], prefs.genders, (g) => GENDER_LABEL[g], (g) => ops.filter((o) => genderKey(o) === g).length),
+      chipRow(t.rarity, [6, 5, 4, 3, 2, 1], prefs.rarities, (r) => "★" + r, (r) => ops.filter((o) => o.r === r).length),
+      chipRow(t.prof, PROFS, prefs.profs, profName, (p) => ops.filter((o) => o.p === p).length),
+      chipRow(t.gender, ["F", "M", "X"], prefs.genders, (g) => t.genders[g], (g) => ops.filter((o) => genderKey(o) === g).length),
       el("div", { class: "row" },
-        el("div", { class: "label" }, "異格"),
+        el("div", { class: "label" }, t.alter),
         el("div", { class: "chips", style: "align-items:center" },
           el("button", {
             class: "chip", "aria-pressed": String(prefs.alters),
             onclick: () => { prefs.alters = !prefs.alters; persist(); renderSetup(); },
-          }, "別枠で含める", el("span", { class: "n" }, alterCount)),
-          el("span", { class: "notice" }, prefs.alters
-            ? "異格も1人のオペレーターとして並べます"
-            : "オフのときは元のオペレーターだけ"))),
+          }, t.alterBtn, el("span", { class: "n" }, alterCount)),
+          el("span", { class: "notice" }, prefs.alters ? t.alterOn : t.alterOff))),
       el("div", { class: "row" },
-        el("div", { class: "label" }, "コラボ"),
+        el("div", { class: "label" }, t.collab),
         el("div", { class: "chips", style: "align-items:center" },
           el("button", {
             class: "chip", "aria-pressed": String(prefs.collabs),
             onclick: () => { prefs.collabs = !prefs.collabs; persist(); renderSetup(); },
-          }, "含める", el("span", { class: "n" }, collabCount)),
+          }, t.collabBtn, el("span", { class: "n" }, collabCount)),
           el("span", { class: "notice" }, collabNames))),
       el("div", { class: "row" },
-        el("div", { class: "label" }, "ランキング"),
+        el("div", { class: "label" }, t.ranking),
         el("div", { class: "chips" }, [3, 5, 10].map((n) => el("button", {
           class: "chip", "aria-pressed": String(prefs.topN === n),
           onclick: () => { prefs.topN = n; persist(); renderSetup(); },
@@ -390,14 +619,14 @@ footer a { color: var(--accent); }
     const p = pool();
     const est = estimate(p.length, prefs.topN);
     panel.append(el("div", { class: "startbar" },
-      el("div", { class: "stat" }, el("b", {}, p.length), "人から選ぶ · 約", el("b", {}, est), "問"),
+      el("div", { class: "stat" }, t.stat[0], el("b", {}, p.length), t.stat[1], el("b", {}, est), t.stat[2]),
       el("div", { class: "actions", style: "align-items:center" },
         resetConfirming
-          ? el("span", { class: "confirm" }, "条件と除外をすべて初期状態に戻しますか？",
-              el("button", { class: "btn small", onclick: () => { Object.assign(prefs, defaultPrefs()); resetConfirming = false; persist(); renderSetup(); } }, "リセットする"),
-              el("button", { class: "btn small", onclick: () => { resetConfirming = false; renderSetup(); } }, "やめる"))
-          : el("button", { class: "btn", onclick: () => { resetConfirming = true; renderSetup(); } }, "条件をリセット"),
-        el("button", { class: "btn primary", disabled: p.length < 2, onclick: start }, "ソート開始")),
+          ? el("span", { class: "confirm" }, t.resetAsk,
+              el("button", { class: "btn small", onclick: () => { Object.assign(prefs, defaultPrefs()); resetConfirming = false; persist(); renderSetup(); } }, t.resetDo),
+              el("button", { class: "btn small", onclick: () => { resetConfirming = false; renderSetup(); } }, t.cancel))
+          : el("button", { class: "btn", onclick: () => { resetConfirming = true; renderSetup(); } }, t.reset),
+        el("button", { class: "btn primary", disabled: p.length < 2, onclick: start }, t.start)),
     ));
     app.append(panel);
 
@@ -405,30 +634,30 @@ footer a { color: var(--accent); }
     const roster = el("div", { class: "roster" }, list.map((o) => {
       const on = !prefs.excluded.has(o.id);
       const b = el("button", {
-        class: "mini", "aria-pressed": String(on), title: `${o.n}（★${o.r} ${o.p}）`,
+        class: "mini", "aria-pressed": String(on), title: nm(o) + paren(`★${o.r} ${profName(o.p)}`),
         onclick: () => { on ? prefs.excluded.add(o.id) : prefs.excluded.delete(o.id); persist(); renderSetup(); restoreScroll(); },
       }, avatar(o), el("span", { class: "bar", style: `background: var(${RARITY_COLOR[o.r]})` }));
       return b;
     }));
     const excludedHere = list.filter((o) => prefs.excluded.has(o.id)).length;
-    app.append(el("div", { style: "height:24px" }), el("section", { class: "panel", "aria-label": "対象オペレーター" },
+    app.append(el("div", { style: "height:24px" }), el("section", { class: "panel", "aria-label": t.roster },
       el("div", { class: "roster-head" },
-        el("h2", {}, "対象オペレーター"),
+        el("h2", {}, t.roster),
         el("div", { class: "actions" },
-          el("span", { class: "notice" }, excludedHere ? `${excludedHere}人を除外中` : "タップで除外できます"),
-          excludedHere ? el("button", { class: "btn small", onclick: () => { list.forEach((o) => prefs.excluded.delete(o.id)); persist(); renderSetup(); } }, "全員戻す") : null)),
+          el("span", { class: "notice" }, excludedHere ? t.excludedN(excludedHere) : t.tapExclude),
+          excludedHere ? el("button", { class: "btn small", onclick: () => { list.forEach((o) => prefs.excluded.delete(o.id)); persist(); renderSetup(); } }, t.restoreAll) : null)),
       roster));
   }
   // 結果に添える条件。初期状態から変えたものだけを「★6・★5 / 女性 / 異格を含む」のように並べる
   function filterLabel(f) {
     if (!f) return "";
-    const d = defaultPrefs(), parts = [];
+    const t = T(), d = defaultPrefs(), parts = [];
     const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
-    if (!same(f.rarities, d.rarities)) parts.push([6, 5, 4, 3, 2, 1].filter((r) => f.rarities.includes(r)).map((r) => "★" + r).join("・"));
-    if (!same(f.profs, d.profs)) parts.push(PROFS.filter((p) => f.profs.includes(p)).join("・"));
-    if (!same(f.genders, d.genders)) parts.push(["F", "M", "X"].filter((g) => f.genders.includes(g)).map((g) => GENDER_LABEL[g]).join("・"));
-    if (f.alters !== d.alters) parts.push(f.alters ? "異格を含む" : "異格なし");
-    if (f.collabs !== d.collabs) parts.push(f.collabs ? "コラボを含む" : "コラボなし");
+    if (!same(f.rarities, d.rarities)) parts.push([6, 5, 4, 3, 2, 1].filter((r) => f.rarities.includes(r)).map((r) => "★" + r).join(t.sep));
+    if (!same(f.profs, d.profs)) parts.push(PROFS.filter((p) => f.profs.includes(p)).map(profName).join(t.sep));
+    if (!same(f.genders, d.genders)) parts.push(["F", "M", "X"].filter((g) => f.genders.includes(g)).map((g) => t.genders[g]).join(t.sep));
+    if (f.alters !== d.alters) parts.push(f.alters ? t.alterIn : t.alterOut);
+    if (f.collabs !== d.collabs) parts.push(f.collabs ? t.collabIn : t.collabOut);
     return parts.join(" / ");
   }
 
@@ -491,19 +720,21 @@ footer a { color: var(--accent); }
   // ---------- 画面: 選択 ----------
   let confirming = false;
   function renderSort() {
+    view = "sort";
+    const t = T();
     const st = replay(run);
     if (st.ranking) { run.done = true; run.ranking = st.ranking; persist(); return renderResult(); }
     const total = Math.max(estimate(run.items.length - st.dropped, run.topN), st.asked + 1);
     const pct = Math.min(99, Math.round((st.asked / total) * 100));
     const cands = st.question.map((id) => BY_ID.get(id));
 
-    app.replaceChildren(el("section", { class: "panel", "aria-label": "質問" },
+    app.replaceChildren(el("section", { class: "panel", "aria-label": t.questionAria },
       el("div", { class: "progress" },
-        el("div", { class: "meta" }, el("span", {}, `Q.${st.asked + 1}`), el("span", {}, `残り 約${Math.max(1, total - st.asked)}問 · ${pct}%`)),
+        el("div", { class: "meta" }, el("span", {}, `Q.${st.asked + 1}`), el("span", {}, t.remaining(Math.max(1, total - st.asked), pct))),
         el("div", { class: "track" }, el("div", { class: "fill", style: `width:${pct}%` }))),
-      el("p", { class: "q" }, "いちばん好きなのは？"),
+      el("p", { class: "q" }, t.question),
       el("div", { class: "cards", style: `--n:${cands.length}` }, cands.map((o, k) => el("div", { class: "cardwrap" }, el("button", {
-        class: "card", "aria-label": `${k + 1}: ${o.n}（★${o.r} ${[o.p, o.s].filter(Boolean).join("・")}）`, onclick: () => answer(o.id),
+        class: "card", "aria-label": `${k + 1}: ${nm(o)}` + paren(`★${o.r} ${clsText(o, t.sep)}`), onclick: () => answer(o.id),
         style: `--rc-light: ${RARITY_LIGHT[o.r]}`,
       },
         el("span", { class: "art" },
@@ -512,17 +743,17 @@ footer a { color: var(--accent); }
         el("span", { class: "band" },
           face(o),
           el("span", { class: "stars" }, "★".repeat(o.r)),
-          el("span", { class: "name" }, o.n),
-          el("span", { class: "cls" }, [o.p, o.s].filter(Boolean).join(" · ")))),
-        el("button", { class: "drop", title: "このオペレーターをソートから外す", "aria-label": `${o.n}を除外`, onclick: () => dropOp(o.id) }, "除外")))),
-      dropNotice ? el("p", { class: "notice", "aria-live": "polite" }, dropNotice) : null,
+          el("span", { class: "name" }, nm(o)),
+          el("span", { class: "cls" }, clsText(o, " · ")))),
+        el("button", { class: "drop", title: t.dropTitle, "aria-label": t.dropAria(nm(o)), onclick: () => dropOp(o.id) }, t.drop)))),
+      dropNotice ? el("p", { class: "notice", "aria-live": "polite" }, t.dropped(nm(BY_ID.get(dropNotice)))) : null,
       el("div", { class: "controls" },
-        el("button", { class: "btn", disabled: run.answers.length === 0, onclick: undo }, "← ひとつ戻る"),
+        el("button", { class: "btn", disabled: run.answers.length === 0, onclick: undo }, t.back),
         confirming
-          ? el("span", { class: "confirm" }, "最初からやり直しますか？",
-              el("button", { class: "btn small", onclick: () => { confirming = false; run = null; persist(); renderSetup(); } }, "やり直す"),
-              el("button", { class: "btn small", onclick: () => { confirming = false; renderSort(); } }, "続ける"))
-          : el("button", { class: "btn", onclick: () => { confirming = true; renderSort(); } }, "条件を変えてやり直す")),
+          ? el("span", { class: "confirm" }, t.restartAsk,
+              el("button", { class: "btn small", onclick: () => { confirming = false; run = null; persist(); renderSetup(); } }, t.restartDo),
+              el("button", { class: "btn small", onclick: () => { confirming = false; renderSort(); } }, t.keepGoing))
+          : el("button", { class: "btn", onclick: () => { confirming = true; renderSort(); } }, t.restart)),
     ));
     prefetchNext(st.question);
   }
@@ -541,7 +772,7 @@ footer a { color: var(--accent); }
   async function dropOp(id) {
     if (answering) return;
     prefs.excluded.add(id);
-    dropNotice = `${BY_ID.get(id).n}を除外しました。「ひとつ戻る」で取り消せます。`;
+    dropNotice = id; // 表示時に言語に合わせた文にする
     await answer("!" + id);
     dropNotice = "";
   }
@@ -563,31 +794,34 @@ footer a { color: var(--accent); }
 
   // ---------- 画面: 結果 ----------
   async function renderResult() {
+    view = "result";
+    const t = T();
     const ranks = run.ranking.map((id) => BY_ID.get(id));
-    const img = el("img", { class: "result-img", alt: `ベストオペレーターTOP${ranks.length}: ` + ranks.map((o, i) => `${i + 1}位 ${o.n}`).join("、") });
-    const saveBtn = el("button", { class: "btn primary", onclick: () => saveImage() }, "画像を保存");
+    const img = el("img", { class: "result-img", alt: t.shareHead(ranks.length) + ": " + ranks.map((o, i) => t.rankAlt(i + 1, nm(o))).join(t.sep) });
+    const saveBtn = el("button", { class: "btn primary", onclick: () => saveImage() }, t.save);
     const msg = el("span", { class: "notice", "aria-live": "polite" });
-    const shareText = `ベストオペレーターTOP${ranks.length}\n` + ranks.slice(0, 5).map((o, i) => `${i + 1}. ${o.n}`).join("\n") + (ranks.length > 5 ? "\n…" : "");
+    const shareText = t.shareHead(ranks.length) + "\n" + ranks.slice(0, 5).map((o, i) => `${i + 1}. ${nm(o)}`).join("\n") + (ranks.length > 5 ? "\n…" : "");
     const intent = "https://x.com/intent/post?" + new URLSearchParams({
       text: shareText,
       ...(SHARE_URL ? { url: SHARE_URL } : {}),
-      hashtags: "アークナイツオペレーターソート,アークナイツ",
+      hashtags: t.hashtags,
     });
+    const cond = filterLabel(run.filters);
 
     app.replaceChildren(
-      el("section", { class: "panel", "aria-label": "結果" },
-        el("div", {}, el("div", { class: "eyebrow" }, `${runPool()}人から選出 · ${runAnswered()}問回答`), el("h2", {}, `ベストオペレーター TOP${ranks.length}`),
-          filterLabel(run.filters) ? el("div", { class: "cond" }, "条件：" + filterLabel(run.filters)) : null),
+      el("section", { class: "panel", "aria-label": t.resultAria },
+        el("div", {}, el("div", { class: "eyebrow" }, t.picked(runPool(), runAnswered())), el("h2", {}, t.best(ranks.length)),
+          cond ? el("div", { class: "cond" }, t.cond + cond) : null),
         img,
         el("div", { class: "actions" },
           saveBtn,
-          el("a", { class: "btn", href: intent, target: "_blank", rel: "noopener" }, "Xに投稿する"),
-          el("button", { class: "btn", onclick: () => { run = null; persist(); renderSetup(); scrollTo(0, 0); } }, "もう一度ソートする")),
-        el("p", { class: "notice" }, "Xには画像を添付できないため、保存した画像を投稿画面で添付してください。保存できない環境では、画像を長押し（右クリック）して保存できます。"),
+          el("a", { class: "btn", href: intent, target: "_blank", rel: "noopener" }, t.post),
+          el("button", { class: "btn", onclick: () => { run = null; persist(); renderSetup(); scrollTo(0, 0); } }, t.again)),
+        el("p", { class: "notice" }, t.postNote),
         msg,
         el("ol", { class: "ranking" }, ranks.map((o, i) => el("li", {},
           el("span", { class: "rk" }, i + 1), avatar(o),
-          el("span", {}, el("div", { class: "nm" }, o.n), el("div", { class: "sub" }, `★${o.r} ${o.p}${o.s ? " · " + o.s : ""}`))))),
+          el("span", {}, el("div", { class: "nm" }, nm(o)), el("div", { class: "sub" }, `★${o.r} ${clsText(o, " · ")}`))))),
       ),
     );
 
@@ -602,8 +836,8 @@ footer a { color: var(--accent); }
       const filename = `ak-operator-sort-top${ranks.length}.png`;
       const dl = window.claude?.use ? await window.claude.use("downloads").catch(() => null) : null;
       if (dl) {
-        try { await dl.save({ filename, data: resultBlob }); msg.textContent = "画像を保存しました。"; }
-        catch (e) { msg.textContent = e?.code === "declined" ? "保存をキャンセルしました。" : "この画面では保存できません。画像を長押し（右クリック）して保存してください。"; }
+        try { await dl.save({ filename, data: resultBlob }); msg.textContent = t.saved; }
+        catch (e) { msg.textContent = e?.code === "declined" ? t.saveCanceled : t.cantSave; }
       } else {
         const a = el("a", { href: img.src, download: filename }); document.body.append(a); a.click(); a.remove();
       }
@@ -616,8 +850,9 @@ footer a { color: var(--accent); }
     const W = 1200, H = 675, c = document.createElement("canvas");
     c.width = W; c.height = H;
     const g = c.getContext("2d");
+    const t = T();
     try { await Promise.all(['700 30px "Zen Kaku Gothic New"', '700 30px "Barlow Condensed"', '500 14px "JetBrains Mono"'].map((f) => document.fonts.load(f, "ベストオペレーター01AZ"))); } catch {}
-    const JP = '"Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif';
+    const JP = canvasFont();
     const RC = { 6: "#ff9f40", 5: "#f2d24b", 4: "#c3a3ff", 3: "#6cb8ff", 2: "#b4d96c", 1: "#b9bec6" };
 
     g.fillStyle = "#15181c"; g.fillRect(0, 0, W, H);
@@ -629,13 +864,13 @@ footer a { color: var(--accent); }
     g.fillStyle = "#98a1ad"; g.font = '500 14px "JetBrains Mono", monospace';
     g.fillText(`OPERATOR PREFERENCE SORT · ${runPool()} OPERATORS · ${runAnswered()} ANSWERS`, 40, 44);
     g.fillStyle = "#e9ecef"; g.font = `700 34px ${JP}`;
-    g.fillText(`ベストオペレーター TOP${ranks.length}`, 40, 88);
+    g.fillText(t.best(ranks.length), 40, 88);
     // 絞り込み条件（初期状態から変えたものだけ）。見出しの右に収まればそこへ、収まらなければ見出しの下へ
     const cond = filterLabel(run.filters);
     if (cond) {
-      const titleW = g.measureText(`ベストオペレーター TOP${ranks.length}`).width;
+      const titleW = g.measureText(t.best(ranks.length)).width;
       g.fillStyle = "#f0b04a"; g.font = `700 18px ${JP}`;
-      const text = "条件：" + cond;
+      const text = t.cond + cond;
       if (40 + titleW + 24 + g.measureText(text).width <= W - 40) g.fillText(text, 40 + titleW + 24, 86);
       else {
         let s = 16; g.font = `700 ${s}px ${JP}`;
@@ -661,8 +896,8 @@ footer a { color: var(--accent); }
     g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(x1, y1, 92, 56);
     rankNum(1, x1 + 12, y1 + 47, 50, "#f0b04a");
     g.fillStyle = RC[top.r]; g.font = `700 18px ${JP}`; g.fillText("★".repeat(top.r), x1, y1 + S1 + 34);
-    g.fillStyle = "#e9ecef"; fitText(top.n, S1, 36); g.fillText(top.n, x1, y1 + S1 + 76);
-    g.fillStyle = "#98a1ad"; g.font = `500 16px ${JP}`; g.fillText([top.p, top.s].filter(Boolean).join(" · "), x1, y1 + S1 + 104);
+    g.fillStyle = "#e9ecef"; fitText(nm(top), S1, 36); g.fillText(nm(top), x1, y1 + S1 + 76);
+    g.fillStyle = "#98a1ad"; fitText(clsText(top, " · "), S1, 16, 500); g.fillText(clsText(top, " · "), x1, y1 + S1 + 104);
 
     // 2位以下
     const rest = ranks.slice(1);
@@ -678,13 +913,13 @@ footer a { color: var(--accent); }
         const tx = cx + s + 14, tw = cw - s - 26;
         rankNum(k + 2, tx, cy + 34, 34, "#98a1ad");
         g.fillStyle = RC[o.r]; g.font = `700 13px ${JP}`; g.fillText("★".repeat(o.r), tx, cy + 56);
-        g.fillStyle = "#e9ecef"; fitText(o.n, tw, 22); g.fillText(o.n, tx, cy + 84);
-        g.fillStyle = "#98a1ad"; fitText(o.p + (o.s ? " · " + o.s : ""), tw, 13, 500); g.fillText(o.p + (o.s ? " · " + o.s : ""), tx, cy + 106);
+        g.fillStyle = "#e9ecef"; fitText(nm(o), tw, 22); g.fillText(nm(o), tx, cy + 84);
+        g.fillStyle = "#98a1ad"; fitText(clsText(o, " · "), tw, 13, 500); g.fillText(clsText(o, " · "), tx, cy + 106);
       });
     }
 
     g.fillStyle = "#6f7782"; g.font = `500 13px ${JP}`;
-    g.fillText("#アークナイツオペレーターソート（非公式）　ゲーム内画像・名称の権利は Hypergryph / Yostar に帰属します", 40, H - 24);
+    g.fillText(t.canvasFoot, 40, H - 24);
     return c;
   }
 
@@ -696,12 +931,13 @@ footer a { color: var(--accent); }
     DATA = data; spriteImg = img;
     ROWS = Math.ceil(DATA.operators.length / DATA.cols);
     BY_ID = new Map(DATA.operators.map((o) => [o.id, o]));
-    document.getElementById("data-date").textContent = `収録 ${DATA.operators.length}人（日本版データ ${new Date(DATA.updatedAt).toLocaleDateString("ja-JP")} 時点）`;
+    applyChrome();
     if (run && run.items.some((id) => !BY_ID.has(id))) run = null;
     if (run && run.done) renderResult(); else renderSetup();
   }).catch(() => {
-    app.replaceChildren(el("p", { class: "notice" }, "オペレーターデータを読み込めませんでした。ページを再読み込みしてください。"));
+    app.replaceChildren(el("p", { class: "notice" }, T().loadError));
   });
+  applyChrome(); // データの読み込みを待たずに、見出しと言語ボタンを選んだ言語で出す
 })();
 </script>
 
