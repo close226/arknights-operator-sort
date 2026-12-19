@@ -76,6 +76,12 @@ h2 { font-size: 20px; margin: 0; text-wrap: balance; }
 header { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
 .topline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
 .langs { display: flex; flex-wrap: wrap; gap: 4px; }
+.updates { margin-top: 10px; font-size: 14px; }
+.updates summary { width: fit-content; cursor: pointer; color: var(--accent); padding: 4px 0; }
+.updates time { font: 12px var(--font-mono); color: var(--muted); }
+.updates summary time { margin-left: 10px; }
+.updates section { padding: 10px 0; border-top: 1px solid var(--line); }
+.updates ul { padding-left: 1.4em; margin: 4px 0 0; line-height: 1.65; }
 .langs button { border: 1px solid var(--line); background: transparent; border-radius: 3px; padding: 1px 8px; font-size: 12px; color: var(--muted); }
 .langs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
@@ -170,6 +176,10 @@ footer a { color: var(--accent); }
     </div>
     <h1 id="title">アークナイツ&#8203;オペレーター&#8203;ソート</h1>
     <p class="lead" id="lead">表示される2〜4人の中から、いちばん好きなオペレーターを選び続けてください。最後に上位のランキングと、Xに貼れる画像ができます。</p>
+    <details class="updates">
+      <summary id="updates-title"></summary>
+      <div id="updates-list"></div>
+    </details>
   </header>
 
   <main id="app">
@@ -189,7 +199,7 @@ footer a { color: var(--accent); }
   const STORE_KEY = "ak-oshisort-v1";
   // 公開用ファイルを作るとき（build-dist.mjs）に版番号へ置き換わる。データや画像の URL に付けて、
   // 更新後にブラウザに残った古いファイルが使われないようにする
-  const BUILD = "202612191049";
+  const BUILD = "202612191050";
   const asset = (p) => (BUILD === "dev" ? p : `${p}?v=${BUILD}`);
   // Xの投稿文に付けるこのサービスのリンク。一般公開したら公開URLを入れる（空のあいだはリンクを付けない）
   const SHARE_URL = "https://close226.github.io/arknights-operator-sort/";
@@ -396,6 +406,34 @@ footer a { color: var(--accent); }
     : '"Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif');
 
   let view = "setup"; // 今の画面（言語を切り替えたら描き直す）
+  const updateTitle = { ja: "更新履歴", en: "Update history", zh: "更新日志", tw: "更新紀錄", ko: "업데이트 내역" };
+  // 新しい日付を先頭に追加。先頭の日付は折りたたみ時にも表示する。
+  const updates = [
+    {
+      date: "2026-12-19",
+      ja: ["アフリッサとペドロを追加しました（全420人）。", "新規2人を含む49人のカードで、顔や上半身が見やすいようにイラストの位置と大きさを調整しました。"],
+      en: ["Added Aphrissa and Pedro, bringing the roster to 420 operators.", "Adjusted the framing of 49 cards, including both new operators, to make faces and upper bodies easier to see."],
+      zh: ["新增谬因和佩德洛，干员总数达到420名。", "调整了包括两名新干员在内的49张卡片的立绘位置和大小，让面部和上半身更清晰。"],
+      tw: ["新增謬因和佩德洛，幹員總數達到420名。", "調整了包含兩名新幹員在內的49張卡片的立繪位置與大小，讓臉部和上半身更清楚。"],
+      ko: ["아프리사와 페드로를 추가해 총 420명이 되었습니다.", "신규 오퍼레이터 2명을 포함한 49명의 얼굴과 상반신이 잘 보이도록 카드 일러스트의 위치와 크기를 조정했습니다."]
+    },
+    {
+      date: "2026-12-04",
+      ja: ["英語・中国語（簡体字・繁体字）・韓国語に対応しました。", "更新後も古い画像や名前が表示される問題を修正しました。"],
+      en: ["Added English, Simplified Chinese, Traditional Chinese and Korean.", "Fixed an issue where outdated images and names could appear after an update."],
+      zh: ["新增英语、简体中文、繁体中文和韩语。", "修复了更新后仍显示旧图片或名称的问题。"],
+      tw: ["新增英文、簡體中文、繁體中文和韓文。", "修正更新後仍顯示舊圖片或名稱的問題。"],
+      ko: ["영어, 중국어 간체 및 번체, 한국어를 추가했습니다.", "업데이트 후에도 이전 이미지와 이름이 표시되는 문제를 수정했습니다."]
+    },
+    {
+      date: "2026-12-01",
+      ja: ["アークナイツオペレーターソートを公開しました。", "結果に絞り込み条件を、Xの投稿文にサイトのリンクを追加しました。"],
+      en: ["Launched Arknights Operator Sort.", "Added filters to the results and a site link to posts shared on X."],
+      zh: ["明日方舟干员排序工具上线。", "在结果中显示筛选条件，并在分享至X的帖子中添加网站链接。"],
+      tw: ["明日方舟幹員排序工具上線。", "在結果中顯示篩選條件，並在分享到X的貼文中加入網站連結。"],
+      ko: ["명일방주 오퍼레이터 소트를 공개했습니다.", "결과에 필터 조건을 표시하고 X 공유 글에 사이트 링크를 추가했습니다."]
+    }
+  ];
   function applyChrome() {
     const t = T();
     document.documentElement.lang = HTML_LANG[lang];
@@ -404,6 +442,11 @@ footer a { color: var(--accent); }
     const breakAt = { ja: ["アークナイツ", "オペレーター"], zh: ["明日方舟"], tw: ["明日方舟"] }[lang] || [];
     document.getElementById("title").textContent = breakAt.reduce((s, w) => s.replace(w, w + "​"), t.title);
     document.getElementById("lead").textContent = t.lead;
+    const updateDate = date => el("time", { datetime: date },
+      new Date(date + "T00:00:00").toLocaleDateString(HTML_LANG[lang]));
+    document.getElementById("updates-title").replaceChildren(updateTitle[lang], updateDate(updates[0].date));
+    document.getElementById("updates-list").replaceChildren(...updates.map(entry =>
+      el("section", {}, updateDate(entry.date), el("ul", {}, entry[lang].map(line => el("li", {}, line))))));
     document.getElementById("f-rights").textContent = t.rights;
     document.getElementById("f-bug").replaceChildren(...t.bug());
     const loading = document.getElementById("loading");
